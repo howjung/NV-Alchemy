@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../core/api/auth_api.dart';
+import '../../../core/api/record_api.dart';
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/input_rules.dart';
 import '../../../core/state/moderation.dart';
@@ -17,7 +19,7 @@ const _muted = AppTheme.muted;
 const _blue = Color(0xFF49B3C5);
 const _small = TextStyle(color: _muted, fontSize: 13);
 const _strong = TextStyle(color: _green, fontWeight: FontWeight.bold);
-const _email = 'user@antifreeze.com';
+String get _email => userProfile['email'] ?? 'user@antifreeze.com';
 const _foodStyles = ['완제품 위주', '밀키트 위주', '혼합'];
 
 enum ProfileView {
@@ -105,11 +107,11 @@ class _ProfileTabState extends State<ProfileTab> {
                   contentPadding: EdgeInsets.zero,
                   leading: _avatar(30),
                   title: Text(_name, style: _strong.copyWith(fontSize: 20)),
-                  subtitle: const Column(
+                  subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(_email, style: _small),
-                      Text(
+                      const Text(
                         '신체 지표 · 목표 진행 보기',
                         style: TextStyle(color: AppTheme.accent, fontSize: 12),
                       ),
@@ -230,6 +232,8 @@ class _ProfileTabState extends State<ProfileTab> {
                       confirmLabel: '로그아웃',
                     ) &&
                     context.mounted) {
+                  await logout();
+                  if (!context.mounted) return;
                   Navigator.pushNamedAndRemoveUntil(
                     context,
                     AppRoutes.login,
@@ -240,7 +244,7 @@ class _ProfileTabState extends State<ProfileTab> {
               child: const Text('로그아웃'),
             ),
             const SizedBox(height: 8),
-            const Center(child: Text('$_email 계정으로 로그인됨', style: _small)),
+            Center(child: Text('$_email 계정으로 로그인됨', style: _small)),
           ],
         ),
       ),
@@ -392,8 +396,8 @@ class _ProfileTabState extends State<ProfileTab> {
       ]),
       ProfileView.account => _page(context, '계정 관리', [
         _menu([
-          const ListTile(
-            title: Text('이메일'),
+          ListTile(
+            title: const Text('이메일'),
             trailing: Text(_email, style: _small),
           ),
           _row('비밀번호 변경', () => _password(context)),
@@ -508,14 +512,10 @@ class _ProfileTabState extends State<ProfileTab> {
         ),
       ]),
       ProfileView.notices => _page(context, '공지사항', [
-        _menu([
-          for (final (title, date, body) in _notices)
-            _row(
-              title,
-              () => _infoSheet(context, title, date, body),
-              subtitle: date,
-            ),
-        ]),
+        if (signedIn)
+          _ServerNotices(builder: (notices) => _noticeList(context, notices))
+        else
+          _noticeList(context, _notices),
       ]),
       ProfileView.posts => _managePosts(context, refresh),
       ProfileView.help => _help(context),
@@ -524,6 +524,18 @@ class _ProfileTabState extends State<ProfileTab> {
       ProfileView.licenses => _document(context, '오픈소스 라이선스', licenses),
     };
   }
+
+  Widget _noticeList(BuildContext context, List<Notice> notices) =>
+      notices.isEmpty
+      ? const Center(child: Text('아직 공지가 없어요.'))
+      : _menu([
+          for (final (title, date, body) in notices)
+            _row(
+              title,
+              () => _infoSheet(context, title, date, body),
+              subtitle: date,
+            ),
+        ]);
 
   Widget _metrics(BuildContext context, StateSetter refresh) {
     final gap = goalGap;
@@ -577,7 +589,7 @@ class _ProfileTabState extends State<ProfileTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(_name, style: _strong.copyWith(fontSize: 22)),
-                  const Text(_email, style: _small),
+                  Text(_email, style: _small),
                   Text('만 $_age세 · $_gender · ${_height}cm', style: _small),
                 ],
               ),
@@ -1019,6 +1031,23 @@ class _ProfileTabState extends State<ProfileTab> {
       ),
     );
     if (saved != true || !mounted) return;
+    // 서버가 받는 항목(닉네임·성별·키·목표 체중)이 저장된 뒤에 화면에 반영한다.
+    // shortcut: 나이·활동량·목표 칼로리는 이 기기에만 저장. 서버에 항목이 생기면 함께 보낸다
+    if (signedIn) {
+      if (context.mounted) _toast(context, '저장하는 중이에요');
+      try {
+        await updateProfile({
+          'nickname': fields[0].trim(),
+          'gender': gender.substring(0, 1),
+          'heightCm': double.parse(fields[2].trim()),
+          'targetWeight': double.parse(fields[3].trim()),
+        });
+      } on ApiException catch (e) {
+        if (context.mounted) _toast(context, e.message);
+        return;
+      }
+      if (!mounted) return;
+    }
     if (context.mounted) _toast(context, '저장되었어요');
     // 목표 칼로리를 직접 고치지 않았고 계산 재료가 바뀌었으면 권장 칼로리로 다시 계산한다.
     final recalc =
@@ -1233,6 +1262,7 @@ class _ProfileTabState extends State<ProfileTab> {
 
   void _withdraw(BuildContext context) {
     var acknowledged = false;
+    var deleting = false;
     String? reason;
     final form = GlobalKey<FormState>();
     Navigator.push<void>(
@@ -1342,8 +1372,8 @@ class _ProfileTabState extends State<ProfileTab> {
               ],
               back: '계정 관리',
               action: _action(
-                '탈퇴하기',
-                acknowledged
+                deleting ? '탈퇴 처리 중…' : '탈퇴하기',
+                acknowledged && !deleting
                     ? () async {
                         if (form.currentState!.validate() &&
                             await showConfirmPopup(
@@ -1353,7 +1383,18 @@ class _ProfileTabState extends State<ProfileTab> {
                               confirmLabel: '탈퇴하기',
                             ) &&
                             context.mounted) {
-                          // 서버 연결 전이라 기기에 저장된 내 정보만 지우고 로그인 화면으로 보낸다.
+                          // 서버 계정 삭제에 성공한 뒤에만 기기의 내 정보를 지운다.
+                          update(() => deleting = true);
+                          try {
+                            await deleteAccount();
+                          } on ApiException catch (e) {
+                            if (context.mounted) {
+                              update(() => deleting = false);
+                              showAppToast(context, e.message);
+                            }
+                            return;
+                          }
+                          if (!context.mounted) return;
                           resetUserData();
                           saveUserData();
                           Navigator.pushNamedAndRemoveUntil(
@@ -1917,6 +1958,46 @@ Widget _action(String title, VoidCallback? onPressed, {Color color = _green}) =>
 // 화면 아래에서 띄우는 거리. Figma는 화면 아래에서 131(탭 화면은 하단 탭 높이만큼 뺌).
 void _toast(BuildContext context, String message, {bool tab = false}) =>
     showAppToast(context, message, bottom: tab ? 48 : 131);
+
+/// 서버 공지 목록. 불러오는 중과 실패를 보여 준다.
+class _ServerNotices extends StatefulWidget {
+  const _ServerNotices({required this.builder});
+  final Widget Function(List<Notice>) builder;
+
+  @override
+  State<_ServerNotices> createState() => _ServerNoticesState();
+}
+
+class _ServerNoticesState extends State<_ServerNotices> {
+  late Future<List<Notice>> _request = fetchNotices();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _request,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Center(
+          child: Padding(
+            padding: EdgeInsets.all(32),
+            child: CircularProgressIndicator(),
+          ),
+        );
+      }
+      if (snapshot.data case final notices?) return widget.builder(notices);
+      return Column(
+        children: [
+          const Text('공지를 불러오지 못했어요.'),
+          TextButton(
+            onPressed: () => setState(() {
+              _request = fetchNotices();
+            }),
+            child: const Text('다시 시도'),
+          ),
+        ],
+      );
+    },
+  );
+}
 
 const _notices = [
   (

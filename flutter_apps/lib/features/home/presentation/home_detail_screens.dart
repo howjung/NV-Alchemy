@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/antifreeze_widgets.dart';
 import '../../../core/widgets/app_screen_frame.dart';
 
 const _title = TextStyle(color: AppTheme.primary, fontWeight: FontWeight.bold);
@@ -13,6 +14,49 @@ const _alerts = [
   ('어제', '칼로리 컷어스 크루에 가입됐어요', '크루장이 신청을 수락했어요', '어제'),
   ('이전', '오늘 식단을 아직 기록하지 않았어요', '저녁 전에 한 끼만 담아도 돼요', '10월 19일'),
 ];
+
+/// 연속 기록 끊김 안내 (Figma H7). "기록하러 가기"를 누르면 true.
+Future<bool> showFrozenPopup(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: .4),
+      builder: (context) => Dialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: SizedBox(
+          width: 298,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(15, 24, 15, 15),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SvgPicture.asset(
+                  'assets/images/home_mascot_frozen.svg',
+                  width: 95.7,
+                  height: 121.7,
+                ),
+                const SizedBox(height: 12),
+                Text('물방울이 얼었어요', style: _title.copyWith(fontSize: 17)),
+                const SizedBox(height: 10),
+                const Text(
+                  '어제 기록을 놓쳐서 연속 기록이\n0일이 됐어요. 오늘 식단을 기록하면\n다시 녹아요.',
+                  textAlign: TextAlign.center,
+                  style: _detail,
+                ),
+                const SizedBox(height: 20),
+                PrimaryButton(
+                  label: '기록하러 가기',
+                  onPressed: () => Navigator.pop(context, true),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ) ??
+    false;
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({

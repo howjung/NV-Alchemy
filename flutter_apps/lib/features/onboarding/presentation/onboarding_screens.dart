@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/api/auth_api.dart';
+import '../../../core/api/record_api.dart';
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/input_rules.dart';
 import '../../../core/state/user_data.dart';
@@ -21,6 +23,47 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen> {
   final _nickname = TextEditingController();
   int _gender = 0;
   DateTime? _birthday;
+  bool _busy = false;
+
+  // 가입 요청은 여기서 보낸다(서버는 가입할 때 닉네임이 필요하다).
+  Future<void> _next() async {
+    if (_busy) return;
+    final birthday = _birthday;
+    final error =
+        nicknameError(_nickname.text) ??
+        (birthday == null ? '생년월일을 선택해 주세요.' : null);
+    if (error != null || birthday == null) {
+      showAppToast(context, error!);
+      return;
+    }
+    final nickname = _nickname.text.trim();
+    final male = _gender == 0;
+    setState(() => _busy = true);
+    try {
+      if (ModalRoute.of(context)?.settings.arguments
+          case final Account account) {
+        await signUp(
+          account,
+          nickname: nickname,
+          male: male,
+          birthday: birthday,
+        );
+      }
+      if (!mounted) return;
+      userProfile
+        ..['name'] = nickname
+        ..['gender'] = male ? '남성' : '여성'
+        ..['age'] = '${ageOf(birthday)}';
+      Navigator.pushNamed(context, AppRoutes.onboardingBodyGoal);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      // 가입은 이 화면에서 하므로 이메일 중복도 여기서 알게 된다. 이메일을 고치도록 가입 화면으로 돌려보낸다.
+      if (e.status == 409) Navigator.pop(context, e.message);
+      if (e.status != 409) showAppToast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -183,30 +226,7 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen> {
                   style: TextStyle(color: AppTheme.muted, fontSize: 12),
                 ),
                 const SizedBox(height: 16),
-                PrimaryButton(
-                  label: '다음',
-                  onPressed: () {
-                    final birthday = _birthday;
-                    final error =
-                        nicknameError(_nickname.text) ??
-                        (birthday == null ? '생년월일을 선택해 주세요.' : null);
-                    if (error != null || birthday == null) {
-                      showAppToast(context, error!);
-                      return;
-                    }
-                    final now = DateTime.now();
-                    final hadBirthday =
-                        now.month > birthday.month ||
-                        (now.month == birthday.month &&
-                            now.day >= birthday.day);
-                    userProfile
-                      ..['name'] = _nickname.text.trim()
-                      ..['gender'] = _gender == 0 ? '남성' : '여성'
-                      ..['age'] =
-                          '${now.year - birthday.year - (hadBirthday ? 0 : 1)}';
-                    Navigator.pushNamed(context, AppRoutes.onboardingBodyGoal);
-                  },
-                ),
+                PrimaryButton(label: _busy ? '가입 중…' : '다음', onPressed: _next),
               ],
             ),
           ),
@@ -280,6 +300,44 @@ class _BodyGoalOnboardingScreenState extends State<BodyGoalOnboardingScreen> {
   final _height = TextEditingController(text: userProfile['height']);
   final _current = TextEditingController(text: userProfile['weight']);
   final _goal = TextEditingController(text: userProfile['goal']);
+  bool _busy = false;
+
+  Future<void> _next() async {
+    if (_busy) return;
+    final error =
+        rangeError('키', _height.text, heightRange, 'cm') ??
+        rangeError('현재 체중', _current.text, weightRange, 'kg') ??
+        rangeError('목표 체중', _goal.text, weightRange, 'kg');
+    if (error != null) {
+      showAppToast(context, error);
+      return;
+    }
+    final height = _height.text.trim();
+    final current = _current.text.trim();
+    final goal = _goal.text.trim();
+    if (signedIn) {
+      setState(() => _busy = true);
+      try {
+        await updateProfile({
+          'heightCm': double.parse(height),
+          'targetWeight': double.parse(goal),
+        });
+        await saveWeightRecord(todayKst(), double.parse(current));
+      } on ApiException catch (e) {
+        if (mounted) showAppToast(context, e.message);
+        return;
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    }
+    if (!mounted) return;
+    userProfile
+      ..['height'] = height
+      ..['weight'] = current
+      ..['goal'] = goal
+      ..['activity'] = ['비활동적', '보통 활동', '활동적'][_activity];
+    Navigator.pushNamedAndRemoveUntil(context, AppRoutes.home, (_) => false);
+  }
 
   @override
   void dispose() {
@@ -413,29 +471,7 @@ class _BodyGoalOnboardingScreenState extends State<BodyGoalOnboardingScreen> {
                   ],
                 ),
                 const SizedBox(height: 28),
-                PrimaryButton(
-                  label: '다음',
-                  onPressed: () {
-                    final error =
-                        rangeError('키', _height.text, heightRange, 'cm') ??
-                        rangeError('현재 체중', _current.text, weightRange, 'kg') ??
-                        rangeError('목표 체중', _goal.text, weightRange, 'kg');
-                    if (error != null) {
-                      showAppToast(context, error);
-                      return;
-                    }
-                    userProfile
-                      ..['height'] = _height.text.trim()
-                      ..['weight'] = _current.text.trim()
-                      ..['goal'] = _goal.text.trim()
-                      ..['activity'] = ['비활동적', '보통 활동', '활동적'][_activity];
-                    Navigator.pushNamedAndRemoveUntil(
-                      context,
-                      AppRoutes.home,
-                      (_) => false,
-                    );
-                  },
-                ),
+                PrimaryButton(label: _busy ? '저장 중…' : '다음', onPressed: _next),
               ],
             ),
           ),

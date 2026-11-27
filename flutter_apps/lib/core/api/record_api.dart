@@ -1,0 +1,129 @@
+import '../../features/home/presentation/home_meal_sheet.dart';
+import '../state/body_metrics.dart';
+import 'auth_api.dart';
+
+// 식단·체중·연속 기록·공지의 서버 요청.
+
+typedef Streak = ({
+  int days,
+  bool recordedToday,
+  bool broken,
+  int missedDays,
+  int? nextMilestone,
+});
+
+/// 날짜와 끼니. 앱은 끼니마다 하나를 보여 준다.
+typedef MealSlot = (DateTime, String);
+
+typedef Records = ({
+  Map<DateTime, Map<String, HomeMeal>> meals,
+  Map<MealSlot, List<int>> mealIds,
+  Map<DateTime, double> weights,
+});
+
+typedef Notice = (String title, String date, String body);
+
+/// 오늘(한국 시간) 날짜. 서버가 식단 날짜를 이 기준으로 검사한다.
+DateTime todayKst([DateTime? now]) {
+  final korea = (now ?? DateTime.now()).toUtc().add(const Duration(hours: 9));
+  return DateTime(korea.year, korea.month, korea.day);
+}
+
+String _day(DateTime date) => date.toIso8601String().substring(0, 10);
+
+String _whole(Object? value) => ((value as num?) ?? 0).round().toString();
+
+Map<String, Object> _mealBody(HomeMeal meal) => {
+  'mealType': meal.type,
+  'foodName': meal.values[0],
+  'calories': int.tryParse(meal.values[1]) ?? 0,
+  'carbs': int.tryParse(meal.values[2]) ?? 0,
+  'protein': int.tryParse(meal.values[3]) ?? 0,
+  'fat': int.tryParse(meal.values[4]) ?? 0,
+};
+
+Future<Records> fetchRecords() async {
+  final mealRows = await send('GET', '/meals') as List;
+  final weightRows = await send('GET', '/weights') as List;
+  final meals = <DateTime, Map<String, HomeMeal>>{};
+  final mealIds = <MealSlot, List<int>>{};
+  // 서버는 날짜·번호 순서로 주므로 같은 끼니가 여러 개면 마지막 것을 보여 준다.
+  for (final row in mealRows) {
+    final date = DateTime.parse(row['recordedDate'] as String);
+    final type = row['mealType'] as String;
+    (meals[date] ??= {})[type] = (
+      type: type,
+      values: [
+        row['foodName'] as String,
+        _whole(row['calories']),
+        _whole(row['carbs']),
+        _whole(row['protein']),
+        _whole(row['fat']),
+      ],
+    );
+    (mealIds[(date, type)] ??= []).add(row['id'] as int);
+  }
+  return (
+    meals: meals,
+    mealIds: mealIds,
+    weights: {
+      for (final row in weightRows)
+        DateTime.parse(row['recordedDate'] as String): (row['weight'] as num)
+            .toDouble(),
+    },
+  );
+}
+
+/// 만든 식단의 서버 번호를 돌려준다.
+Future<int> createMealRecord(DateTime date, HomeMeal meal) async {
+  final row = await send('POST', '/meals', {
+    ..._mealBody(meal),
+    'recordedDate': _day(date),
+  });
+  return row['id'] as int;
+}
+
+Future<void> updateMealRecord(int id, HomeMeal meal) async =>
+    send('PATCH', '/meals/$id', _mealBody(meal));
+
+Future<void> deleteMealRecord(int id) async => send('DELETE', '/meals/$id');
+
+/// 같은 날 다시 저장하면 서버가 마지막 값으로 덮어쓴다.
+Future<void> saveWeightRecord(DateTime date, double weight) async =>
+    send('POST', '/weights', {'weight': weight, 'recordedDate': _day(date)});
+
+Future<Streak> fetchStreak() async {
+  final data = await send('GET', '/streak');
+  final broken = data['broken'] as bool;
+  return (
+    days: data['days'] as int,
+    recordedToday: data['recordedToday'] as bool,
+    broken: broken,
+    // missedDays가 없는 이전 서버는 하루 놓친 것으로 본다.
+    missedDays: data['missedDays'] as int? ?? (broken ? 1 : 0),
+    nextMilestone: data['nextMilestone'] as int?,
+  );
+}
+
+Future<List<Notice>> fetchNotices() async => [
+  for (final row in await send('GET', '/notices') as List)
+    (
+      row['title'] as String,
+      (row['date'] as String).replaceAll('-', '.'),
+      row['body'] as String,
+    ),
+];
+
+/// 홈 AI 한마디. 숫자(title)는 서버가 계산하고, 제안(body)은 Gemini가 쓴다.
+typedef AiTip = ({String title, String body});
+
+/// 하루 목표는 프로필 값(활동량 등)으로 앱에서 계산해 보낸다.
+Future<AiTip> fetchTip() async {
+  final macros = macroGoals;
+  final data = await send(
+    'GET',
+    '/ai/tip?calories=$calorieGoal&carbs=${macros.carbs}'
+        '&protein=${macros.protein}&fat=${macros.fat}',
+  );
+  return (title: data['title'] as String, body: data['body'] as String);
+}

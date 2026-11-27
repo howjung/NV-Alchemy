@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../profile/presentation/profile_tab.dart';
 
@@ -9,6 +10,8 @@ import '../../social/presentation/social_tab.dart';
 
 import '../../records/presentation/records_tab.dart';
 
+import '../../../core/api/auth_api.dart';
+import '../../../core/api/record_api.dart';
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/user_data.dart';
 import '../../../core/state/body_metrics.dart';
@@ -18,6 +21,7 @@ import '../../../core/widgets/app_screen_frame.dart';
 import 'home_detail_screens.dart';
 import 'home_record_sheets.dart';
 import 'home_meal_sheet.dart';
+import 'home_hero_state.dart';
 
 class HomeDashboardScreen extends StatelessWidget {
   const HomeDashboardScreen({super.key});
@@ -39,57 +43,262 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   late int _index = widget.initialIndex;
-  HomeMetrics _metrics = (
+  // 로그인했으면 서버 기록을, 아니면(개발자 지름길) 예시 값을 보여 준다.
+  final bool _online = signedIn;
+  late DateTime _today = _online ? todayKst() : DateTime(2026, 10, 21);
+
+  // 프로필에서 고친 값이 홈에도 보이도록 따로 복사해 두지 않는다.
+  HomeMetrics get _metrics => (
     height: double.tryParse(userProfile['height']!) ?? 175,
     weight: double.tryParse(userProfile['weight']!) ?? 74,
     goal: double.tryParse(userProfile['goal']!) ?? 68,
   );
 
-  static final _dashboardDate = DateTime(2026, 10, 21);
-  late final _weights = <DateTime, double>{_dashboardDate: _metrics.weight};
-
-  final _mealsByDate = <DateTime, Map<String, HomeMeal>>{
-    DateTime(2026, 10, 21): {
-      '아침': (type: '아침', values: ['그릭 요거트 & 사과', '320', '40', '18', '6']),
-      '점심': (type: '점심', values: ['현미곤약밥 & 소불고기', '620', '70', '35', '18']),
-    },
+  late final _weights = <DateTime, double>{
+    if (!_online) _today: _metrics.weight,
   };
 
-  void _saveMeal(DateTime date, HomeMeal meal) {
-    setState(() => (_mealsByDate[date] ??= {})[meal.type] = meal);
+  late final _mealsByDate = <DateTime, Map<String, HomeMeal>>{
+    if (!_online)
+      _today: {
+        '아침': (type: '아침', values: ['그릭 요거트 & 사과', '320', '40', '18', '6']),
+        '점심': (type: '점심', values: ['현미곤약밥 & 소불고기', '620', '70', '35', '18']),
+      },
+  };
+
+  var _mealIds = <MealSlot, List<int>>{};
+  late Streak? _streak = _online
+      ? null
+      : (
+          days: 6,
+          recordedToday: false,
+          broken: false,
+          missedDays: 0,
+          nextMilestone: 7,
+        );
+  // 서버 기록을 읽기 전에는 저장하지 않는다(있는 기록을 새로 만들 수 있다).
+  late bool _loaded = !_online;
+  String? _loadError;
+  bool _needsLogin = false;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_online) _load();
   }
 
-  void _deleteMeal(DateTime date, String type) {
+  Future<void> _load() async {
     setState(() {
+      _loaded = false;
+      _loadError = null;
+    });
+    try {
+      final today = todayKst();
+      final records = await fetchRecords();
+      final streak = await fetchStreak();
+      if (!mounted) return;
+      setState(() {
+        _today = today;
+        _mealsByDate
+          ..clear()
+          ..addAll(records.meals);
+        _mealIds = records.mealIds;
+        _weights
+          ..clear()
+          ..addAll(records.weights);
+        _syncWeight();
+        _streak = streak;
+        _loaded = true;
+      });
+      _refreshTip();
+      await _announceFrozen(streak);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _needsLogin = e.status == 401;
+        _loadError = _needsLogin ? '로그인이 만료됐어요' : e.message;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadError = '기록을 불러오지 못했어요');
+    }
+  }
+
+  AiTip? _tip;
+
+  /// AI 한마디는 없어도 화면을 쓸 수 있어서, 실패하면 이전 문구를 그대로 둔다.
+  Future<void> _refreshTip() async {
+    try {
+      final tip = await fetchTip();
+      if (mounted) setState(() => _tip = tip);
+    } catch (_) {}
+  }
+
+  /// 연속 기록이 끊기면 한 번만 안내한다(H7). 다시 이어지면 다음 끊김에 또 알린다.
+  Future<void> _announceFrozen(Streak streak) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!streak.broken) {
+      await prefs.remove(frozenNoticeKey);
+      return;
+    }
+    if (prefs.getBool(frozenNoticeKey) ?? false) return;
+    await prefs.setBool(frozenNoticeKey, true);
+    if (!mounted) return;
+    if (await showFrozenPopup(context) && mounted) setState(() => _index = 0);
+  }
+
+  /// 서버에 저장한 뒤 화면에 반영한다. 실패하면 안내 문구를 돌려준다.
+  // shortcut: 저장에 실패하면 입력한 시트는 이미 닫혀 다시 입력해야 한다. 잦으면 시트 안에서 저장
+  Future<String?> _write(
+    Future<void> Function() request,
+    VoidCallback apply,
+  ) async {
+    if (!_online) {
+      setState(apply);
+      return null;
+    }
+    if (!_loaded) return '기록을 불러온 뒤에 저장할 수 있어요';
+    if (_saving) return '앞의 기록을 저장하는 중이에요';
+    _saving = true;
+    try {
+      await request();
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (_) {
+      return '저장하지 못했어요. 다시 시도해 주세요';
+    } finally {
+      _saving = false;
+    }
+    if (!mounted) return null;
+    setState(apply);
+    try {
+      final streak = await fetchStreak();
+      if (!mounted) return null;
+      setState(() => _streak = streak);
+      _refreshTip();
+      await _announceFrozen(streak);
+    } catch (_) {} // 저장은 됐다. 연속 기록은 다음에 불러올 때 맞춰진다.
+    return null;
+  }
+
+  Future<String?> _saveMeal(DateTime date, HomeMeal meal) async {
+    final slot = (date, meal.type);
+    final ids = _mealIds[slot];
+    if (_online && ids == null && date != todayKst()) {
+      if (date == _today) _load(); // 앱을 켜 둔 채 날짜가 바뀐 경우
+      return '새 식단은 오늘 날짜에만 기록할 수 있어요';
+    }
+    int? created;
+    return _write(
+      () async {
+        if (ids == null) {
+          created = await createMealRecord(date, meal);
+        } else {
+          await updateMealRecord(ids.last, meal);
+        }
+      },
+      () {
+        (_mealsByDate[date] ??= {})[meal.type] = meal;
+        if (created case final id?) _mealIds[slot] = [id];
+      },
+    );
+  }
+
+  Future<String?> _deleteMeal(DateTime date, String type) => _write(
+    () async {
+      // 같은 끼니에 여러 건이 있으면 모두 지운다. 하나만 지우면 이전 것이 다시 보인다.
+      final ids = _mealIds[(date, type)] ?? <int>[];
+      while (ids.isNotEmpty) {
+        await deleteMealRecord(ids.last);
+        ids.removeLast();
+      }
+    },
+    () {
+      _mealIds.remove((date, type));
       final meals = _mealsByDate[date];
       meals?.remove(type);
       if (meals != null && meals.isEmpty) _mealsByDate.remove(date);
-    });
+    },
+  );
+
+  /// 현재 체중은 날짜가 가장 늦은 기록이다.
+  void _syncWeight() {
+    if (_weights.isEmpty) return;
+    final latest = _weights.keys.reduce((a, b) => a.isAfter(b) ? a : b);
+    userProfile['weight'] = numText(_weights[latest]!);
   }
 
-  void _updateHomeMetrics(HomeMetrics metrics) {
-    setState(() {
-      if (metrics.weight != _metrics.weight) {
-        _weights[_dashboardDate] = metrics.weight;
-      }
-      _metrics = metrics;
-      _syncProfile();
-    });
+  Future<String?> _saveWeight(DateTime date, double weight) =>
+      _write(() => saveWeightRecord(date, weight), () {
+        _weights[date] = weight;
+        _syncWeight();
+      });
+
+  Future<String?> _updateHomeMetrics(HomeMetrics metrics) {
+    final weightChanged = metrics.weight != _metrics.weight;
+    return _write(
+      () async {
+        await updateProfile({
+          'heightCm': metrics.height,
+          'targetWeight': metrics.goal,
+        });
+        if (weightChanged) await saveWeightRecord(_today, metrics.weight);
+      },
+      () {
+        userProfile['height'] = numText(metrics.height);
+        userProfile['goal'] = numText(metrics.goal);
+        if (weightChanged) {
+          _weights[_today] = metrics.weight;
+          _syncWeight();
+        }
+      },
+    );
   }
 
-  // 홈에서 고친 키·체중·목표를 프로필과 같은 값으로 맞춘다.
-  void _syncProfile() {
-    userProfile['height'] = numText(_metrics.height);
-    userProfile['weight'] = numText(_metrics.weight);
-    userProfile['goal'] = numText(_metrics.goal);
-  }
+  /// 서버 기록을 아직 못 읽었으면 화면 아래에 상태를 알린다.
+  Widget _withSyncBar(Widget tabs) => Column(
+    children: [
+      Expanded(child: tabs),
+      if (!_loaded)
+        Material(
+          color: const Color(0xFFF0F5F3),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 8, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _loadError ?? '기록을 불러오는 중이에요. 처음에는 1분쯤 걸릴 수 있어요',
+                    style: const TextStyle(
+                      color: AppTheme.primary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                if (_loadError == null)
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                else
+                  TextButton(
+                    onPressed: _needsLogin ? _signInAgain : _load,
+                    child: Text(_needsLogin ? '다시 로그인' : '다시 시도'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+    ],
+  );
 
-  void _saveWeight(DateTime date, double weight) {
-    setState(() {
-      _weights[date] = weight;
-      _metrics = (height: _metrics.height, weight: weight, goal: _metrics.goal);
-      _syncProfile();
-    });
+  Future<void> _signInAgain() async {
+    await logout();
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, AppRoutes.login, (_) => false);
   }
 
   bool _shoppingCatalog = true;
@@ -102,44 +311,61 @@ class _MainShellState extends State<MainShell> {
     child: ScaffoldMessenger(
       child: Scaffold(
         backgroundColor: Colors.white,
-        body: IndexedStack(
-          index: _index,
-          children: [
-            _HomeTab(
-              metrics: _metrics,
-              onMetricsChanged: _updateHomeMetrics,
-              date: _dashboardDate,
-              meals: _mealsByDate[_dashboardDate] ?? const {},
-              onMealSaved: (meal) => _saveMeal(_dashboardDate, meal),
-            ),
-            RecordsTab(
-              onOpenShop: () => setState(() => _index = 3),
-              weights: _weights,
-              onWeightSaved: _saveWeight,
-              mealsByDate: _mealsByDate,
-              onMealSaved: _saveMeal,
-              onMealDeleted: _deleteMeal,
-            ),
-            SocialTab(initialView: widget.initialSocialView),
-            ShoppingTab(
-              orderRequests: _profileOrderRequests,
-              onViewChanged: (view) => setState(() {
-                _shoppingCatalog = view == ShoppingView.catalog;
-                if (_shoppingCatalog && _ordersFromProfile) {
-                  _index = 4;
-                  _ordersFromProfile = false;
-                }
-              }),
-            ),
-            ProfileTab(
-              onOrders: () => setState(() {
-                _profileOrderRequests++;
-                _ordersFromProfile = true;
-                _shoppingCatalog = false;
-                _index = 3;
-              }),
-            ),
-          ],
+        body: _withSyncBar(
+          IndexedStack(
+            index: _index,
+            children: [
+              _HomeTab(
+                online: _online,
+                metrics: _metrics,
+                onMetricsChanged: _updateHomeMetrics,
+                onWeightSaved: (weight) => _saveWeight(_today, weight),
+                yesterdayWeight: _online
+                    ? _weights[DateUtils.addDaysToDate(_today, -1)]
+                    : 68.5,
+                date: _today,
+                look: heroLook(
+                  _streak,
+                  weightToday: _online && _weights.containsKey(_today),
+                  failed: _loadError != null,
+                ),
+                streakDays: _streak?.days,
+                tip: _tip,
+                meals: _mealsByDate[_today] ?? const {},
+                onMealSaved: (meal) => _saveMeal(_today, meal),
+              ),
+              RecordsTab(
+                onOpenShop: () => setState(() => _index = 3),
+                today: _today,
+                height: _online ? _metrics.height : 172,
+                defaultWeight: _online ? _metrics.weight : 68.2,
+                weights: _weights,
+                onWeightSaved: _saveWeight,
+                mealsByDate: _mealsByDate,
+                onMealSaved: _saveMeal,
+                onMealDeleted: _deleteMeal,
+              ),
+              SocialTab(initialView: widget.initialSocialView),
+              ShoppingTab(
+                orderRequests: _profileOrderRequests,
+                onViewChanged: (view) => setState(() {
+                  _shoppingCatalog = view == ShoppingView.catalog;
+                  if (_shoppingCatalog && _ordersFromProfile) {
+                    _index = 4;
+                    _ordersFromProfile = false;
+                  }
+                }),
+              ),
+              ProfileTab(
+                onOrders: () => setState(() {
+                  _profileOrderRequests++;
+                  _ordersFromProfile = true;
+                  _shoppingCatalog = false;
+                  _index = 3;
+                }),
+              ),
+            ],
+          ),
         ),
         bottomNavigationBar: _index == 3 && !_shoppingCatalog
             ? null
@@ -193,19 +419,31 @@ class _MainShellState extends State<MainShell> {
 
 class _HomeTab extends StatefulWidget {
   const _HomeTab({
+    required this.online,
     required this.metrics,
     required this.onMetricsChanged,
+    required this.onWeightSaved,
+    required this.yesterdayWeight,
     required this.date,
+    required this.look,
+    required this.streakDays,
+    required this.tip,
     required this.meals,
     required this.onMealSaved,
   });
 
+  final bool online;
   final DateTime date;
+  final HeroLook look;
+  final int? streakDays;
+  final AiTip? tip;
   final Map<String, HomeMeal> meals;
-  final ValueChanged<HomeMeal> onMealSaved;
+  final Future<String?> Function(HomeMeal) onMealSaved;
+  final Future<String?> Function(double) onWeightSaved;
+  final double? yesterdayWeight;
 
   final HomeMetrics metrics;
-  final ValueChanged<HomeMetrics> onMetricsChanged;
+  final Future<String?> Function(HomeMetrics) onMetricsChanged;
 
   @override
   State<_HomeTab> createState() => _HomeTabState();
@@ -216,27 +454,35 @@ class _HomeTabState extends State<_HomeTab> {
 
   Map<String, HomeMeal> get _meals => widget.meals;
 
+  /// 저장 결과를 알린다. 서버 저장은 오래 걸릴 수 있어 먼저 안내한다.
+  Future<void> _save(Future<String?> Function() save, [String? done]) async {
+    if (widget.online) showAppToast(context, '저장하는 중이에요');
+    final error = await save();
+    if (!mounted) return;
+    final message = error ?? done ?? (widget.online ? '저장했어요' : null);
+    if (message != null) showAppToast(context, message);
+  }
+
   Future<void> _recordMeal(String type) async {
     final meal = await showHomeSheet<HomeMeal>(
       context,
       HomeMealSheet(initialType: type, meals: _meals, date: widget.date),
     );
     if (!mounted || meal == null) return;
-    widget.onMealSaved(meal);
-    showAppToast(context, '${meal.type} 식단을 기록했어요');
+    await _save(() => widget.onMealSaved(meal), '${meal.type} 식단을 기록했어요');
   }
 
   Future<void> _recordWeight() async {
     final weight = await showHomeSheet<double>(
       context,
-      WeightRecordSheet(weight: _metrics.weight),
+      WeightRecordSheet(
+        weight: _metrics.weight,
+        date: widget.online ? widget.date : null,
+        previous: widget.yesterdayWeight,
+      ),
     );
     if (mounted && weight != null) {
-      widget.onMetricsChanged((
-        height: _metrics.height,
-        weight: weight,
-        goal: _metrics.goal,
-      ));
+      await _save(() => widget.onWeightSaved(weight));
     }
   }
 
@@ -245,13 +491,23 @@ class _HomeTabState extends State<_HomeTab> {
       context,
       HomeInfoSheet(metrics: _metrics),
     );
-    if (mounted && metrics != null) widget.onMetricsChanged(metrics);
+    if (mounted && metrics != null) {
+      await _save(() => widget.onMetricsChanged(metrics));
+    }
   }
 
   @override
   Widget build(BuildContext context) => CustomScrollView(
     slivers: [
-      const SliverToBoxAdapter(child: _HomeHero()),
+      SliverToBoxAdapter(
+        child: _HomeHero(
+          date: widget.date,
+          look: widget.look,
+          days: widget.streakDays,
+          tip: widget.tip,
+          sample: !widget.online,
+        ),
+      ),
       SliverToBoxAdapter(
         child: _MealsSection(
           onRecordWeight: _recordWeight,
@@ -271,7 +527,19 @@ class _HomeTabState extends State<_HomeTab> {
 }
 
 class _HomeHero extends StatefulWidget {
-  const _HomeHero();
+  const _HomeHero({
+    required this.date,
+    required this.look,
+    required this.days,
+    required this.tip,
+    required this.sample,
+  });
+
+  final DateTime date;
+  final HeroLook look;
+  final int? days; // 아직 모르면 null
+  final AiTip? tip; // 아직 못 받았으면 null
+  final bool sample; // 로그인 전 예시 화면
 
   @override
   State<_HomeHero> createState() => _HomeHeroState();
@@ -285,20 +553,20 @@ class _HomeHeroState extends State<_HomeHero> {
     height: 593,
     child: Stack(
       children: [
-        const ColoredBox(color: Color(0xFFE3F4F4), child: SizedBox.expand()),
+        ColoredBox(color: widget.look.sky, child: const SizedBox.expand()),
         Positioned(
           top: 249,
           left: 0,
           right: 0,
           bottom: 0,
-          child: const ColoredBox(color: Color(0xFFB3E1E4)),
+          child: ColoredBox(color: widget.look.water),
         ),
         Positioned(
           top: 242,
           left: 0,
           right: 0,
           child: SvgPicture.asset(
-            'assets/images/home_wave.svg',
+            widget.look.wave,
             height: 21,
             fit: BoxFit.fill,
           ),
@@ -324,13 +592,17 @@ class _HomeHeroState extends State<_HomeHero> {
             ),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    '10월 21일 수요일',
-                    style: TextStyle(color: AppTheme.muted, fontSize: 13),
+                    '${widget.date.month}월 ${widget.date.day}일 '
+                    '${'월화수목금토일'[widget.date.weekday - 1]}요일',
+                    style: const TextStyle(color: AppTheme.muted, fontSize: 13),
                   ),
                 ),
-                const _HeaderPill(icon: Icons.water_drop_outlined, label: '6'),
+                _HeaderPill(
+                  icon: Icons.water_drop_outlined,
+                  label: '${widget.days ?? '-'}',
+                ),
                 const SizedBox(width: 8),
                 InkWell(
                   borderRadius: BorderRadius.circular(18),
@@ -361,7 +633,7 @@ class _HomeHeroState extends State<_HomeHero> {
             ),
           ),
         ),
-        const Positioned(
+        Positioned(
           top: 132,
           left: 0,
           right: 0,
@@ -370,31 +642,35 @@ class _HomeHeroState extends State<_HomeHero> {
               Text.rich(
                 TextSpan(
                   children: [
-                    TextSpan(text: '6', style: TextStyle(fontSize: 56)),
-                    TextSpan(text: ' 일째', style: TextStyle(fontSize: 20)),
+                    TextSpan(
+                      text: '${widget.days ?? '-'}',
+                      style: const TextStyle(fontSize: 56),
+                    ),
+                    const TextSpan(text: ' 일째', style: TextStyle(fontSize: 20)),
                   ],
                 ),
-                style: TextStyle(
+                style: const TextStyle(
                   color: AppTheme.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               Text(
-                '연속으로 기록 중',
-                style: TextStyle(color: AppTheme.muted, fontSize: 13),
+                widget.look.caption,
+                style: const TextStyle(color: AppTheme.muted, fontSize: 13),
               ),
             ],
           ),
         ),
+        // Figma의 캐릭터는 화면 가운데에서 오른쪽으로 9 옮겨 있다. 다 언 모습은 더 크다.
         Positioned(
-          top: 270,
-          left: 0,
+          top: widget.look.size.height > 220 ? 259 : 270,
+          left: 18,
           right: 0,
           child: Center(
             child: SvgPicture.asset(
-              'assets/images/home_mascot.svg',
-              width: 179,
-              height: 205,
+              widget.look.mascot,
+              width: widget.look.size.width,
+              height: widget.look.size.height,
             ),
           ),
         ),
@@ -409,33 +685,47 @@ class _HomeHeroState extends State<_HomeHero> {
               border: Border.all(color: const Color(0xFF5A4BFF), width: 1.4),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Column(
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _AiBadge(),
-                SizedBox(height: 3),
-                Text(
-                  '단백질이 53g 부족해요',
-                  style: TextStyle(
-                    color: AppTheme.primary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                // PRD 6: AI 응답이 없으면(불러오는 중·실패) AI 부분을 숨긴다.
+                // 로그인 전 예시 화면은 Figma 문구를 그대로 쓴다.
+                if (widget.sample || widget.tip != null) ...[
+                  const _AiBadge(),
+                  const SizedBox(height: 3),
+                  Text(
+                    widget.tip?.title ?? '단백질이 53g 부족해요',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppTheme.primary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                Text(
-                  '저녁에 계란이나 두부를 더해 보세요',
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: AppTheme.muted,
-                    fontSize: 11,
-                    height: 1.2,
+                  Text(
+                    widget.tip?.body ?? '저녁에 계란이나 두부를 더해 보세요',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppTheme.muted,
+                      fontSize: 11,
+                      height: 1.2,
+                    ),
                   ),
-                ),
-                Divider(height: 8),
+                  const Divider(height: 8),
+                ],
+                // 아래 줄은 연속 기록 상태(Figma Hero 상태 문구)를 보여 준다.
                 Text(
-                  '오늘도 기록하면 7일이에요 · 금빛 테두리까지 1일',
+                  widget.sample
+                      ? '오늘도 기록하면 7일이에요 · 금빛 테두리까지 1일'
+                      : [
+                          widget.look.title,
+                          widget.look.subtitle,
+                        ].where((t) => t.isNotEmpty).join(' · '),
                   maxLines: 1,
-                  style: TextStyle(
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
                     color: Color(0xFF7D8C86),
                     fontSize: 9.5,
                     height: 1.2,

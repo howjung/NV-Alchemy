@@ -1,0 +1,225 @@
+import 'dart:convert';
+
+import 'package:capstone/core/api/auth_api.dart';
+import 'package:capstone/core/api/record_api.dart';
+import 'package:capstone/core/state/user_data.dart';
+import 'package:capstone/features/home/presentation/home_hero_state.dart';
+import 'package:capstone/features/home/presentation/home_screens.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+String _day(DateTime date) => date.toIso8601String().substring(0, 10);
+
+Streak _streak({
+  int days = 0,
+  bool recordedToday = false,
+  int missed = 0,
+  int? next = 3,
+}) => (
+  days: days,
+  recordedToday: recordedToday,
+  broken: missed > 0,
+  missedDays: missed,
+  nextMilestone: next,
+);
+
+class _FakeServer {
+  final calls = <String>[];
+  final meals = <Map<String, Object?>>[];
+  var down = false;
+  Map<String, String>? tipQuery;
+  Map<String, Object?> streak = {
+    'days': 0,
+    'recordedToday': false,
+    'broken': true,
+    'missedDays': 2,
+    'nextMilestone': 3,
+  };
+
+  MockClient get client => MockClient((request) async {
+    final path = request.url.path;
+    calls.add('${request.method} $path');
+    Object body = <Object>[];
+    if (down) return _json({'message': '서버 점검 중이에요'}, 503);
+    if (path == '/auth/login') return _json({'accessToken': 't'}, 201);
+    if (path == '/users/me') {
+      return _json({'email': 'a@b.com', 'nickname': '테스터'});
+    }
+    if (path == '/streak') body = streak;
+    if (path == '/ai/tip') {
+      tipQuery = request.url.queryParameters;
+      body = {
+        'title': meals.isEmpty ? '오늘 식단을 기록해 보세요' : '단백질이 70g 부족해요',
+        'body': '계란이나 두부를 더해 보세요',
+        'source': 'rule',
+      };
+    }
+    if (path == '/meals' && request.method == 'GET') body = meals;
+    if (path == '/meals' && request.method == 'POST') {
+      final meal = {
+        ...jsonDecode(request.body) as Map<String, Object?>,
+        'id': 9,
+      };
+      meals.add(meal);
+      streak = {
+        'days': 1,
+        'recordedToday': true,
+        'broken': false,
+        'missedDays': 0,
+        'nextMilestone': 3,
+      };
+      body = meal;
+    }
+    if (request.method == 'DELETE') body = {'ok': true};
+    return _json(body);
+  });
+
+  static http.Response _json(Object body, [int status = 200]) =>
+      http.Response.bytes(utf8.encode(jsonEncode(body)), status);
+}
+
+Future<_FakeServer> _signIn(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(402, 874);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final server = _FakeServer();
+  apiClient = server.client;
+  await login((email: 'a@b.com', password: 'abcd1234'));
+  server.calls.clear();
+  return server;
+}
+
+Future<void> _openHome(WidgetTester tester) async {
+  await tester.pumpWidget(const MaterialApp(home: MainShell()));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    resetUserData();
+    await logout();
+  });
+
+  test('today is the Korean date', () {
+    expect(todayKst(DateTime.utc(2026, 11, 26, 15)), DateTime(2026, 11, 27));
+    expect(
+      todayKst(DateTime.utc(2026, 11, 26, 14, 59)),
+      DateTime(2026, 11, 26),
+    );
+  });
+
+  test('hero follows the streak', () {
+    for (final (missed, stage) in [(1, 1), (2, 2), (3, 3), (10, 3)]) {
+      expect(
+        heroLook(_streak(missed: missed)).mascot,
+        endsWith('missed$stage.svg'),
+      );
+    }
+    final before = heroLook(_streak(days: 6, next: 7));
+    expect(before.title, '오늘도 기록하면 7일이에요');
+    expect(before.subtitle, '금빛 테두리까지 1일 남았어요');
+    final mealOnly = heroLook(_streak(days: 7, recordedToday: true, next: 14));
+    expect(mealOnly.title, mealOnlyTitle);
+    expect(mealOnly.mascot, endsWith('home_mascot_gold.svg'));
+    expect(
+      heroLook(
+        _streak(days: 7, recordedToday: true, next: 14),
+        weightToday: true,
+      ).mascot,
+      endsWith('home_mascot_done_gold.svg'),
+    );
+    expect(heroLook(_streak()).caption, '첫 기록을 기다리고 있어요');
+  });
+
+  testWidgets('frozen popup shows once, saving a meal melts the hero', (
+    tester,
+  ) async {
+    final server = await _signIn(tester);
+    await _openHome(tester);
+    expect(find.text('물방울이 얼었어요'), findsOneWidget);
+    await tester.tap(find.text('기록하러 가기'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('얼음이 차오르고 있어요'), findsOneWidget);
+    await tester.tap(find.text('아침'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '샐러드');
+    await tester.pump();
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+
+    expect(server.calls, containsAllInOrder(['POST /meals', 'GET /streak']));
+    expect(server.meals.single['recordedDate'], _day(todayKst()));
+    expect(find.textContaining(mealOnlyTitle), findsOneWidget);
+    // AI 한마디는 저장 뒤 다시 받아 오고, 하루 목표를 함께 보낸다.
+    expect(find.text('단백질이 70g 부족해요'), findsOneWidget);
+    expect(server.tipQuery?.keys, containsAll(['calories', 'protein']));
+    expect(find.text('1 / 4끼'), findsOneWidget);
+  });
+
+  testWidgets('popup is not repeated while the streak stays broken', (
+    tester,
+  ) async {
+    await _signIn(tester);
+    (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
+    await _openHome(tester);
+    expect(find.text('물방울이 얼었어요'), findsNothing);
+  });
+
+  testWidgets('load failure offers a retry', (tester) async {
+    final server = await _signIn(tester);
+    server
+      ..down = true
+      ..streak = {'days': 3, 'recordedToday': false, 'broken': false};
+    await _openHome(tester);
+    expect(find.text('서버 점검 중이에요'), findsOneWidget);
+    expect(find.text('연속 기록을 불러오지 못했어요'), findsOneWidget);
+
+    server.down = false;
+    await tester.tap(find.text('다시 시도'));
+    await tester.pumpAndSettle();
+    expect(find.text('연속으로 기록 중'), findsOneWidget);
+    expect(find.text('다시 시도'), findsNothing);
+  });
+
+  testWidgets('deleting a meal removes every record of that slot', (
+    tester,
+  ) async {
+    final server = await _signIn(tester);
+    server.streak = {'days': 1, 'recordedToday': true, 'broken': false};
+    for (final id in [1, 2]) {
+      server.meals.add({
+        'id': id,
+        'mealType': '아침',
+        'foodName': '죽 $id',
+        'calories': 100,
+        'carbs': 1.4,
+        'protein': 1,
+        'fat': 1,
+        'recordedDate': _day(todayKst()),
+      });
+    }
+    await _openHome(tester);
+    await tester.tap(find.text('기록'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('죽 2'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('식단 삭제'));
+    await tester.tap(find.text('식단 삭제'));
+    await tester.pumpAndSettle();
+    if (find.text('삭제').evaluate().isNotEmpty) {
+      await tester.tap(find.text('삭제'));
+      await tester.pumpAndSettle();
+    }
+    expect(server.calls.where((c) => c.startsWith('DELETE')), [
+      'DELETE /meals/2',
+      'DELETE /meals/1',
+    ]);
+    expect(find.text('죽 1'), findsNothing);
+    expect(find.text('죽 2'), findsNothing);
+  });
+}

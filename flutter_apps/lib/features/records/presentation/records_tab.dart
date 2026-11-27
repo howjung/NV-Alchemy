@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/api/auth_api.dart';
 import '../../../core/state/body_metrics.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/antifreeze_widgets.dart';
+import '../../../core/widgets/app_overlays.dart';
 import '../../../core/widgets/app_screen_frame.dart';
 import '../../home/presentation/home_meal_sheet.dart';
 import '../../home/presentation/home_record_sheets.dart';
@@ -11,6 +13,9 @@ import '../../home/presentation/home_record_sheets.dart';
 class RecordsTab extends StatefulWidget {
   const RecordsTab({
     required this.onOpenShop,
+    required this.today,
+    required this.height,
+    required this.defaultWeight,
     required this.mealsByDate,
     required this.onMealSaved,
     required this.onMealDeleted,
@@ -20,11 +25,14 @@ class RecordsTab extends StatefulWidget {
   });
 
   final VoidCallback onOpenShop;
+  final DateTime today;
+  final double height; // cm, BMI 계산용
+  final double defaultWeight; // 기록이 없는 날의 시트 초깃값
   final Map<DateTime, Map<String, HomeMeal>> mealsByDate;
-  final void Function(DateTime, HomeMeal) onMealSaved;
-  final void Function(DateTime, String) onMealDeleted;
+  final Future<String?> Function(DateTime, HomeMeal) onMealSaved;
+  final Future<String?> Function(DateTime, String) onMealDeleted;
   final Map<DateTime, double> weights;
-  final void Function(DateTime, double) onWeightSaved;
+  final Future<String?> Function(DateTime, double) onWeightSaved;
 
   @override
   State<RecordsTab> createState() => _RecordsTabState();
@@ -35,17 +43,32 @@ class _RecordsTabState extends State<RecordsTab> {
   static const _line = Color(0xFFDCE9E6);
   static const _muted = TextStyle(color: AppTheme.muted, fontSize: 13);
   static const _bold = TextStyle(fontSize: 16, fontWeight: FontWeight.w700);
-  DateTime _date = DateTime(2026, 10, 21);
+  late DateTime _date = widget.today;
   static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+
+  @override
+  void didUpdateWidget(RecordsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 오늘을 보고 있었다면 날짜가 바뀌어도 오늘을 따라간다.
+    if (_date == oldWidget.today) _date = widget.today;
+  }
+
+  Future<void> _save(Future<String?> request) async {
+    final error = await request;
+    if (mounted && error != null) showAppToast(context, error);
+  }
 
   Future<void> _recordWeight() async {
     final date = _date;
     final value = await showHomeSheet<double>(
       context,
-      WeightRecordSheet(weight: widget.weights[date] ?? 68.2, date: date),
+      WeightRecordSheet(
+        weight: widget.weights[date] ?? widget.defaultWeight,
+        date: date,
+      ),
     );
     if (!mounted || value == null) return;
-    widget.onWeightSaved(date, value);
+    await _save(widget.onWeightSaved(date, value));
   }
 
   Future<void> _recordMeal(String type) async {
@@ -59,7 +82,7 @@ class _RecordsTabState extends State<RecordsTab> {
       ),
     );
     if (!mounted || meal == null) return;
-    widget.onMealSaved(date, meal);
+    await _save(widget.onMealSaved(date, meal));
   }
 
   Future<void> _showAiRecommendation() async {
@@ -367,9 +390,11 @@ class _RecordsTabState extends State<RecordsTab> {
   @override
   Widget build(BuildContext context) {
     final monday = _date.subtract(Duration(days: _date.weekday - 1));
-    final sample = _date == DateTime(2026, 10, 21);
+    // AI 추천은 아직 예시라 로그인 전 화면의 예시 날짜에만 보여 준다.
+    final sample = !signedIn && _date == DateTime(2026, 10, 21);
     final weight = widget.weights[_date];
-    final bmi = weight == null ? null : weight / (1.72 * 1.72);
+    final meters = widget.height / 100;
+    final bmi = weight == null ? null : weight / (meters * meters);
     final meals = widget.mealsByDate[_date] ?? const <String, HomeMeal>{};
     int total(int index) => meals.values.fold(
       0,
@@ -655,9 +680,9 @@ class _RecordsTabState extends State<RecordsTab> {
     );
     if (!mounted || result == null) return;
     if (result.deleted) {
-      widget.onMealDeleted(date, meal.type);
+      await _save(widget.onMealDeleted(date, meal.type));
     } else {
-      widget.onMealSaved(date, result.meal);
+      await _save(widget.onMealSaved(date, result.meal));
     }
   }
 

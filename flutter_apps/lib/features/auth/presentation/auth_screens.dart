@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../core/api/auth_api.dart';
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/antifreeze_widgets.dart';
@@ -92,6 +93,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
 
+  bool _busy = false; // 응답을 기다리는 동안 중복 요청을 막는다
+
   @override
   void dispose() {
     _email.dispose();
@@ -99,13 +102,22 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // 서버 연동 전이라 입력 여부만 확인한다. 실패 문구는 확정 전 임시.
-  void _login() {
+  // 실패 문구는 확정 전 임시(서버 메시지를 그대로 보여준다).
+  Future<void> _login() async {
+    if (_busy) return;
     if (!_emailPattern.hasMatch(_email.text.trim()) || _password.text.isEmpty) {
       showAppToast(context, '이메일과 비밀번호를 확인해 주세요');
       return;
     }
-    Navigator.pushReplacementNamed(context, AppRoutes.home);
+    setState(() => _busy = true);
+    try {
+      await login((email: _email.text.trim(), password: _password.text));
+      if (mounted) Navigator.pushReplacementNamed(context, AppRoutes.home);
+    } on ApiException catch (e) {
+      if (mounted) showAppToast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -171,15 +183,22 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    PrimaryButton(label: '로그인', onPressed: _login),
+                    PrimaryButton(
+                      label: _busy ? '로그인 중…' : '로그인',
+                      onPressed: _login,
+                    ),
                     // 개발 중에만 보이는 지름길(디버그 빌드 전용, 릴리스에서는 사라진다).
                     if (kDebugMode)
                       Center(
                         child: TextButton(
-                          onPressed: () => Navigator.pushReplacementNamed(
-                            context,
-                            AppRoutes.home,
-                          ),
+                          onPressed: () async {
+                            await logout(); // 이전 계정의 토큰을 남기지 않는다
+                            if (!context.mounted) return;
+                            Navigator.pushReplacementNamed(
+                              context,
+                              AppRoutes.home,
+                            );
+                          },
                           child: const Text('개발자 · 바로 홈으로'),
                         ),
                       ),
@@ -239,7 +258,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     super.dispose();
   }
 
-  void _next() {
+  Future<void> _next() async {
     final pw = _password.text;
     final message = !_emailPattern.hasMatch(_email.text.trim())
         ? '이메일 주소를 확인해 주세요'
@@ -256,7 +275,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
       showAppToast(context, message);
       return;
     }
-    Navigator.pushNamed(context, AppRoutes.onboardingProfile);
+    // 온보딩에서 가입하다 이메일이 겹치면 안내 문구를 들고 돌아온다.
+    final error = await Navigator.pushNamed<String>(
+      context,
+      AppRoutes.onboardingProfile,
+      arguments: (email: _email.text.trim(), password: pw),
+    );
+    if (mounted && error != null) showAppToast(context, error);
   }
 
   @override
