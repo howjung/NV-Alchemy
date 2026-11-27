@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -332,6 +333,9 @@ class _MainShellState extends State<MainShell> {
                 streakDays: _streak?.days,
                 tip: _tip,
                 meals: _mealsByDate[_today] ?? const {},
+                // 로그인 전 예시 화면은 Figma 예시 그림을 그대로 쓴다.
+                week: _online ? weekRecord(_today, _mealsByDate) : null,
+                weightTrend: _online ? recentWeights(_weights) : null,
                 onMealSaved: (meal) => _saveMeal(_today, meal),
               ),
               RecordsTab(
@@ -429,9 +433,13 @@ class _HomeTab extends StatefulWidget {
     required this.streakDays,
     required this.tip,
     required this.meals,
+    required this.week,
+    required this.weightTrend,
     required this.onMealSaved,
   });
 
+  final WeekRecord? week;
+  final List<double>? weightTrend;
   final bool online;
   final DateTime date;
   final HeroLook look;
@@ -520,6 +528,8 @@ class _HomeTabState extends State<_HomeTab> {
           metrics: _metrics,
           onEditInfo: _editInfo,
           meals: _meals,
+          week: widget.week,
+          weightTrend: widget.weightTrend,
         ),
       ),
     ],
@@ -903,8 +913,12 @@ class _DashboardDetails extends StatelessWidget {
     required this.metrics,
     required this.onEditInfo,
     required this.meals,
+    required this.week,
+    required this.weightTrend,
   });
   final Map<String, HomeMeal> meals;
+  final WeekRecord? week; // null이면 예시 화면
+  final List<double>? weightTrend; // null이면 예시 그래프
   int _total(int index) => meals.values.fold(
     0,
     (sum, meal) => sum + (int.tryParse(meal.values[index]) ?? 0),
@@ -1028,23 +1042,25 @@ class _DashboardDetails extends StatelessWidget {
         Row(
           children: [
             Expanded(child: Text('이번 주 기록', style: _sectionTitle)),
-            Text(
-              '평균 1,980 kcal',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-            ),
+            Text(switch (week) {
+              null => '평균 1,980 kcal',
+              (averageCalories: final int kcal, days: _) =>
+                '평균 ${MaterialLocalizations.of(context).formatDecimal(kcal)} kcal',
+              _ => '기록 없음',
+            }, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
           ],
         ),
         SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _Day('월', true),
-            _Day('화', true),
-            _Day('수', true),
-            _Day('목', true),
-            _Day('금', true, outlined: true),
-            _Day('토', false),
-            _Day('일', false),
+            for (final (i, label) in '월화수목금토일'.split('').indexed)
+              // 오늘 아직 기록하지 않았으면 테두리만(Figma 예시의 금요일).
+              switch (week?.days[i] ??
+                  const [true, true, true, true, null, false, false][i]) {
+                null => _Day(label, true, outlined: true),
+                final bool done => _Day(label, done),
+              },
           ],
         ),
         SizedBox(height: 28),
@@ -1061,7 +1077,22 @@ class _DashboardDetails extends StatelessWidget {
         SizedBox(
           height: 92,
           width: double.infinity,
-          child: CustomPaint(painter: _WeightChartPainter()),
+          child: weightTrend != null && weightTrend!.length < 2
+              ? const DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color(0xFFF0F5F3),
+                    borderRadius: BorderRadius.all(Radius.circular(14)),
+                  ),
+                  child: Center(
+                    child: Text(
+                      '체중을 두 번 이상 기록하면 그래프가 보여요',
+                      style: TextStyle(color: AppTheme.muted, fontSize: 12),
+                    ),
+                  ),
+                )
+              : CustomPaint(
+                  painter: _WeightChartPainter(weightTrend, metrics.goal),
+                ),
         ),
       ],
     ),
@@ -1198,56 +1229,69 @@ class _Day extends StatelessWidget {
 }
 
 class _WeightChartPainter extends CustomPainter {
-  const _WeightChartPainter();
+  const _WeightChartPainter(this.weights, this.goal);
+  final List<double>? weights; // null이면 Figma 예시 곡선
+  final double goal;
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRRect(
       RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(14)),
       Paint()..color = const Color(0xFFF0F5F3),
     );
-    final curve = Path()
-      ..moveTo(0, 18)
-      ..cubicTo(
-        size.width * .28,
-        26,
-        size.width * .62,
-        56,
-        size.width * .91,
-        59,
-      );
+    final line = Paint()
+      ..color = const Color(0xFF42B4C5)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2;
+    final goalLine = Paint()
+      ..color = const Color(0xFFB9D9D5)
+      ..strokeWidth = 1;
+    final weights = this.weights;
+    final Path curve;
+    final Offset last;
+    var goalY = size.height - 18;
+    if (weights == null) {
+      curve = Path()
+        ..moveTo(0, 18)
+        ..cubicTo(
+          size.width * .28,
+          26,
+          size.width * .62,
+          56,
+          size.width * .91,
+          59,
+        );
+      last = Offset(size.width * .91, 59);
+    } else {
+      // 체중과 목표가 모두 보이도록 위아래 범위를 잡는다(위·아래 14 여백).
+      final values = [...weights, goal];
+      final top = values.reduce((a, b) => a > b ? a : b);
+      final bottom = values.reduce((a, b) => a < b ? a : b);
+      final span = top - bottom == 0 ? 1 : top - bottom;
+      double y(double v) => 14 + (top - v) / span * (size.height - 28);
+      double x(int i) =>
+          12 + i * (size.width * .91 - 12) / (weights.length - 1);
+      curve = Path()..moveTo(x(0), y(weights[0]));
+      for (var i = 1; i < weights.length; i++) {
+        curve.lineTo(x(i), y(weights[i]));
+      }
+      last = Offset(x(weights.length - 1), y(weights.last));
+      goalY = y(goal);
+    }
     final fill = Path.from(curve)
-      ..lineTo(size.width * .91, size.height)
-      ..lineTo(0, size.height)
+      ..lineTo(last.dx, size.height)
+      ..lineTo(weights == null ? 0 : 12, size.height)
       ..close();
     canvas.drawPath(fill, Paint()..color = const Color(0xFFD8ECEB));
-    canvas.drawPath(
-      curve,
-      Paint()
-        ..color = const Color(0xFF42B4C5)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2,
-    );
-    canvas.drawLine(
-      Offset(0, size.height - 18),
-      Offset(size.width, size.height - 18),
-      Paint()
-        ..color = const Color(0xFFB9D9D5)
-        ..strokeWidth = 1,
-    );
-    final point = Offset(size.width * .91, 59);
-    canvas.drawCircle(point, 5, Paint()..color = Colors.white);
-    canvas.drawCircle(
-      point,
-      5,
-      Paint()
-        ..color = const Color(0xFF42B4C5)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
+    canvas.drawPath(curve, line);
+    canvas.drawLine(Offset(0, goalY), Offset(size.width, goalY), goalLine);
+    canvas.drawCircle(last, 5, Paint()..color = Colors.white);
+    canvas.drawCircle(last, 5, line..strokeWidth = 2);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_WeightChartPainter old) =>
+      old.goal != goal || !listEquals(old.weights, weights);
 }
 
 const _sectionTitle = TextStyle(

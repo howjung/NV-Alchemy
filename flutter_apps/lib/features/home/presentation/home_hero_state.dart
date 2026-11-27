@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import '../../../core/api/record_api.dart';
+import 'home_meal_sheet.dart';
 
 /// 홈 히어로의 모습(Figma `Hero` 상태). 놓친 날이 많을수록 얼음색이 되고 물방울이 언다.
 typedef HeroLook = ({
@@ -105,4 +106,50 @@ HeroLook heroLook(
     nextMilestone == null ? '' : '$reward까지 ${nextMilestone - days}일 남았어요',
     mascot: plain,
   );
+}
+
+/// 이번 주(월~일) 기록. 요일마다 식단 기록 여부와, 기록한 날의 평균 칼로리.
+/// [days]는 기록함(true)·안 함(false)·오늘 아직(null).
+typedef WeekRecord = ({List<bool?> days, int? averageCalories});
+
+WeekRecord weekRecord(
+  DateTime today,
+  Map<DateTime, Map<String, HomeMeal>> mealsByDate,
+) {
+  final monday = DateTime(
+    today.year,
+    today.month,
+    today.day - today.weekday + 1,
+  );
+  final totals = <int>[];
+  final days = <bool?>[];
+  for (var i = 0; i < 7; i++) {
+    final meals =
+        mealsByDate[DateTime(monday.year, monday.month, monday.day + i)];
+    final recorded = meals != null && meals.isNotEmpty;
+    if (recorded) {
+      totals.add(
+        meals.values.fold(
+          0,
+          (sum, m) => sum + (int.tryParse(m.values[1]) ?? 0),
+        ),
+      );
+    }
+    days.add(recorded || i + 1 != today.weekday ? recorded : null);
+  }
+  return (
+    days: days,
+    averageCalories: totals.isEmpty
+        ? null
+        : (totals.reduce((a, b) => a + b) / totals.length).round(),
+  );
+}
+
+/// 그래프에 그릴 최근 체중(오래된 것부터, 최대 7개).
+List<double> recentWeights(Map<DateTime, double> weights) {
+  final dates = weights.keys.toList()..sort();
+  return [
+    for (final d in dates.skip(dates.length > 7 ? dates.length - 7 : 0))
+      weights[d]!,
+  ];
 }

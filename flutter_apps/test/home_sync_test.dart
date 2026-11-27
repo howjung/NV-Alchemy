@@ -4,6 +4,7 @@ import 'package:capstone/core/api/auth_api.dart';
 import 'package:capstone/core/api/record_api.dart';
 import 'package:capstone/core/state/user_data.dart';
 import 'package:capstone/features/home/presentation/home_hero_state.dart';
+import 'package:capstone/features/home/presentation/home_meal_sheet.dart';
 import 'package:capstone/features/home/presentation/home_screens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -133,6 +134,26 @@ void main() {
       endsWith('home_mascot_done_gold.svg'),
     );
     expect(heroLook(_streak()).caption, '첫 기록을 기다리고 있어요');
+  });
+
+  test('week record marks recorded days and today', () {
+    final today = DateTime(2026, 11, 27); // 금요일
+    HomeMeal meal(String kcal) =>
+        (type: '아침', values: ['밥', kcal, '0', '0', '0']);
+    final week = weekRecord(today, {
+      DateTime(2026, 11, 23): {'아침': meal('300')}, // 월
+      DateTime(2026, 11, 25): {'아침': meal('500')}, // 수
+      DateTime(2026, 11, 20): {'아침': meal('900')}, // 지난주
+    });
+    expect(week.days, [true, false, true, false, null, false, false]);
+    expect(week.averageCalories, 400);
+    expect(weekRecord(today, {}).averageCalories, isNull);
+    expect(
+      recentWeights({
+        for (var d = 1; d <= 9; d++) DateTime(2026, 11, d): 70.0 + d,
+      }),
+      [73, 74, 75, 76, 77, 78, 79],
+    );
   });
 
   testWidgets('frozen popup shows once, saving a meal melts the hero', (
