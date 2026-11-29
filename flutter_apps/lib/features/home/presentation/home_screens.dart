@@ -222,18 +222,21 @@ class _MainShellState extends State<MainShell> {
     },
   );
 
-  /// 현재 체중은 날짜가 가장 늦은 기록이다.
+  /// 현재 체중은 오늘까지의 기록 중 날짜가 가장 늦은 것이다(미래 날짜는 빼고).
   void _syncWeight() {
-    if (_weights.isEmpty) return;
-    final latest = _weights.keys.reduce((a, b) => a.isAfter(b) ? a : b);
+    final dates = _weights.keys.where((d) => !d.isAfter(_today));
+    if (dates.isEmpty) return;
+    final latest = dates.reduce((a, b) => a.isAfter(b) ? a : b);
     userProfile['weight'] = numText(_weights[latest]!);
   }
 
-  Future<String?> _saveWeight(DateTime date, double weight) =>
-      _write(() => saveWeightRecord(date, weight), () {
-        _weights[date] = weight;
-        _syncWeight();
-      });
+  Future<String?> _saveWeight(DateTime date, double weight) async =>
+      date.isAfter(_today)
+      ? '미래 날짜에는 체중을 기록할 수 없어요'
+      : _write(() => saveWeightRecord(date, weight), () {
+          _weights[date] = weight;
+          _syncWeight();
+        });
 
   Future<String?> _updateHomeMetrics(HomeMetrics metrics) {
     final weightChanged = metrics.weight != _metrics.weight;
@@ -361,6 +364,8 @@ class _MainShellState extends State<MainShell> {
                 }),
               ),
               ProfileTab(
+                weights: _online ? _weights : null,
+                today: _today,
                 onOrders: () => setState(() {
                   _profileOrderRequests++;
                   _ordersFromProfile = true;

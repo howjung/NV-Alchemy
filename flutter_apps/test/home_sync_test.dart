@@ -6,6 +6,7 @@ import 'package:capstone/core/state/user_data.dart';
 import 'package:capstone/features/home/presentation/home_hero_state.dart';
 import 'package:capstone/features/home/presentation/home_meal_sheet.dart';
 import 'package:capstone/features/home/presentation/home_screens.dart';
+import 'package:capstone/features/profile/presentation/profile_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -154,6 +155,27 @@ void main() {
       }),
       [73, 74, 75, 76, 77, 78, 79],
     );
+  });
+
+  test('weight trend uses only records inside the period', () {
+    final end = DateTime(2026, 11, 27);
+    final start = DateTime(2026, 11, 21);
+    final trend = weightTrend(
+      {
+        DateTime(2026, 11, 20): 90, // 기간 전
+        DateTime(2026, 11, 21): 74,
+        DateTime(2026, 11, 24): 72,
+        DateTime(2026, 11, 27): 71,
+        DateTime(2026, 11, 28): 100, // 미래
+      },
+      start,
+      end,
+    )!;
+    expect(trend.points.map((p) => p.$1), [0, .5, 1]);
+    expect((trend.top, trend.bottom), (74, 71));
+    expect(trend.change, -3);
+    expect(trend.average, 72.3);
+    expect(weightTrend({end: 70}, start, end), isNull);
   });
 
   testWidgets('frozen popup shows once, saving a meal melts the hero', (

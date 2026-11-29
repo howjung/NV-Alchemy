@@ -38,10 +38,93 @@ enum ProfileView {
   licenses,
 }
 
+/// 기간 안의 체중 기록으로 그릴 그래프 값. 기록이 2개 미만이면 null.
+/// [points]의 x는 기간 안 위치(0~1), y는 체중이다.
+typedef WeightTrend = ({
+  List<(double, double)> points,
+  double top,
+  double bottom,
+  double change,
+  double average,
+});
+
+WeightTrend? weightTrend(
+  Map<DateTime, double> weights,
+  DateTime start,
+  DateTime end,
+) {
+  final dates =
+      weights.keys.where((d) => !d.isBefore(start) && !d.isAfter(end)).toList()
+        ..sort();
+  if (dates.length < 2) return null;
+  final values = [for (final d in dates) weights[d]!];
+  final span = end.difference(start).inDays;
+  // 한 자리로 반올림해 표시값과 계산값을 맞춘다.
+  double round1(double v) => (v * 10).round() / 10;
+  var top = values.reduce((a, b) => a > b ? a : b);
+  var bottom = values.reduce((a, b) => a < b ? a : b);
+  if (top == bottom) {
+    top += .5;
+    bottom -= .5;
+  }
+  return (
+    points: [
+      for (final d in dates)
+        (d.difference(start).inDays / (span == 0 ? 1 : span), weights[d]!),
+    ],
+    top: top,
+    bottom: bottom,
+    change: round1(values.last - values.first),
+    average: round1(values.reduce((a, b) => a + b) / values.length),
+  );
+}
+
+class _TrendPainter extends CustomPainter {
+  const _TrendPainter(this.trend);
+  final WeightTrend trend;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    Offset at((double, double) p) => Offset(
+      p.$1 * size.width,
+      (trend.top - p.$2) / (trend.top - trend.bottom) * size.height,
+    );
+    final points = trend.points.map(at).toList();
+    final line = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final p in points.skip(1)) {
+      line.lineTo(p.dx, p.dy);
+    }
+    final fill = Path.from(line)
+      ..lineTo(points.last.dx, size.height)
+      ..lineTo(points.first.dx, size.height)
+      ..close();
+    canvas.drawPath(fill, Paint()..color = const Color(0x1A49B3C5));
+    final stroke = Paint()
+      ..color = const Color(0xFF6AB0C4)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+    canvas.drawPath(line, stroke);
+    canvas.drawCircle(points.last, 6, Paint()..color = Colors.white);
+    canvas.drawCircle(points.last, 6, stroke);
+  }
+
+  @override
+  bool shouldRepaint(_TrendPainter old) => old.trend != trend;
+}
+
 class ProfileTab extends StatefulWidget {
-  const ProfileTab({this.initialView, this.onOrders, super.key});
+  const ProfileTab({
+    this.initialView,
+    this.onOrders,
+    this.weights,
+    this.today,
+    super.key,
+  });
   final ProfileView? initialView;
   final VoidCallback? onOrders;
+  // 서버 체중 기록. null이면(로그인 전) Figma 예시 그래프를 보여 준다.
+  final Map<DateTime, double>? weights;
+  final DateTime? today;
 
   @override
   State<ProfileTab> createState() => _ProfileTabState();
@@ -260,7 +343,127 @@ class _ProfileTabState extends State<ProfileTab> {
     ),
   );
 
-  Widget _chart() => _panel([
+  Widget _chart() {
+    final weights = widget.weights;
+    final today = widget.today;
+    if (weights == null || today == null) return _sampleChart();
+    // 눈금(주간 7개, 월간 5개)이 기간 양 끝에 맞도록 월간은 4주(29일)로 잡는다.
+    final back = _monthly ? 28 : 6;
+    final start = DateTime(today.year, today.month, today.day - back);
+    final trend = weightTrend(weights, start, today);
+    String md(DateTime d) =>
+        '${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}';
+    final ticks = [
+      for (var i = back; i >= 0; i -= _monthly ? 7 : 1)
+        DateTime(today.year, today.month, today.day - i),
+    ];
+    return _panel([
+      _choices(
+        ['주간', '월간'],
+        _monthly ? '월간' : '주간',
+        (value) => setState(() => _monthly = value == '월간'),
+      ),
+      const SizedBox(height: 9),
+      Text('${md(start)} – ${md(today)}', style: _small),
+      const SizedBox(height: 14),
+      if (trend == null)
+        const SizedBox(
+          height: 108,
+          child: Center(
+            child: Text('이 기간에 체중을 두 번 이상 기록하면 그래프가 보여요', style: _small),
+          ),
+        )
+      else ...[
+        Row(
+          children: [
+            SizedBox(
+              width: 34,
+              height: 108,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final v in [
+                    trend.top,
+                    (trend.top + trend.bottom) / 2,
+                    trend.bottom,
+                  ])
+                    Text(
+                      v.toStringAsFixed(1),
+                      style: _small.copyWith(fontSize: 11),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SizedBox(
+                height: 108,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    const Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Divider(height: 1, color: AppTheme.border),
+                        Divider(height: 1, color: AppTheme.border),
+                        Divider(height: 1, color: AppTheme.border),
+                      ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
+                      child: CustomPaint(painter: _TrendPainter(trend)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.only(left: 25),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final d in ticks)
+                Text(
+                  d == today ? '오늘' : md(d),
+                  style: _small.copyWith(fontSize: 10),
+                ),
+            ],
+          ),
+        ),
+      ],
+      const SizedBox(height: 8),
+      const Divider(color: AppTheme.border),
+      Row(
+        children: [
+          Expanded(
+            child: _stat(
+              '기간 변화',
+              trend == null
+                  ? '—'
+                  : '${trend.change > 0 ? '+' : ''}${numText(trend.change)}kg',
+            ),
+          ),
+          Expanded(
+            child: _stat(
+              '평균 체중',
+              trend == null ? '—' : '${numText(trend.average)}kg',
+            ),
+          ),
+          Expanded(
+            child: _stat(
+              '목표까지',
+              '${numText(double.parse(goalGap.remaining.toStringAsFixed(1)))}kg',
+            ),
+          ),
+        ],
+      ),
+    ]);
+  }
+
+  Widget _sampleChart() => _panel([
     _choices(
       ['주간', '월간'],
       _monthly ? '월간' : '주간',
