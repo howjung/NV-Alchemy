@@ -17,8 +17,11 @@ export class CreatePostDto {
   crew?: boolean;
 }
 
-// 고칠 수 있는 것은 내용과 공개 범위뿐이다(끼니·사진은 못 바꾼다)
+// 내용·끼니·공개 범위를 고친다(사진은 PUT /posts/:id/photo로 바꾼다)
 export class UpdatePostDto {
+  @IsOptional() @IsIn(['아침', '점심', '저녁', '간식'], { message: '끼니는 아침·점심·저녁·간식 중 하나예요.' })
+  meal?: string;
+
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(300)
   caption?: string;
 

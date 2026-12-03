@@ -35,7 +35,7 @@ function fakeManager(users: Partial<User>[], posts: Partial<Post>[], rewards: Pa
 }
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
-const post = (userId: number, n = 0) => ({ userId, crewId: 1, crew: true, createdAt: daysAgo(n) });
+const post = (userId: number, n = 0, hasPhoto = true) => ({ userId, crewId: 1, crew: true, hasPhoto, createdAt: daysAgo(n) });
 const total = (rewards: Partial<CrewReward>[], userId: number) =>
   rewards.filter((r) => r.userId === userId).reduce((s, r) => s + r.amount!, 0);
 
@@ -68,6 +68,13 @@ describe('크루 리워드', () => {
     await rewardCertification(m, 1, 1);
     expect(total(rewards, 1)).toBe(5);
     expect((await certification(m, 1)).streak).toBe(0);
+  });
+
+  it('사진 없는 크루 글은 인증으로 세지 않는다', async () => {
+    const { m } = fakeManager(two, [post(1), post(2, 0, false)]);
+    const cert = await certification(m, 1);
+    expect(cert.certifiedToday).toEqual([1]);
+    expect(cert.allToday).toBe(false);
   });
 
   it('7일째 전원 인증이면 50P를 더 받는다', async () => {

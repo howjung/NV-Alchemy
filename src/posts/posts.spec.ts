@@ -89,4 +89,11 @@ describe('게시물', () => {
     await service.byUser(1, 1);
     expect(find.mock.calls[1][0]).toMatchObject({ where: [{ visibility: '공개', userId: 1 }, { userId: 1 }] });
   });
+
+  it('남의 댓글은 (내 글이 아니면) 지울 수 없다', async () => {
+    (comments as Record<string, unknown>).findOneBy = jest.fn(async () => ({ id: 3, postId: 10, userId: 3 }));
+    (comments as Record<string, unknown>).delete = jest.fn(async () => ({}));
+    await expect(service.removeComment(2, 10, 3)).rejects.toThrow(NotFoundException); // 10번 글은 1번 사용자의 글
+    await expect(service.removeComment(1, 10, 3)).resolves.toEqual({}); // 글쓴이는 자기 글의 댓글을 지울 수 있다
+  });
 });

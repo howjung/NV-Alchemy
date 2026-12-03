@@ -80,4 +80,13 @@ export class PostsController {
   addComment(@UserId() userId: number, @Param('id', ParseIntPipe) id: number, @Body() dto: CreateCommentDto) {
     return this.posts.addComment(userId, id, dto);
   }
+
+  @Delete(':id/comments/:commentId') // 내 댓글 또는 내 글의 댓글만
+  removeComment(
+    @UserId() userId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('commentId', ParseIntPipe) commentId: number,
+  ) {
+    return this.posts.removeComment(userId, id, commentId);
+  }
 }

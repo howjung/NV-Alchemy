@@ -22,7 +22,7 @@ export function weekOf(date: string): [string, string] {
 // shortcut: 지금 크루원 기준으로 크루 글을 모두 읽어 계산한다. 크루·글이 많아지면 날짜별 집계 테이블
 export async function certification(m: EntityManager, crewId: number) {
   const members = await m.findBy(User, { crewId });
-  const posts = await m.findBy(Post, { crewId, crew: true });
+  const posts = await m.findBy(Post, { crewId, crew: true, hasPhoto: true }); // 사진이 있어야 인증
   const byDay = new Map<string, Set<number>>();
   for (const p of posts) {
     const day = kstDate(p.createdAt);

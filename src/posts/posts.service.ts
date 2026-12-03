@@ -109,12 +109,8 @@ export class PostsService {
       throw new BadRequestException('크루에 가입한 뒤에 쓸 수 있어요.');
     }
     const inCrew = crew || dto.visibility === '크루만 공개';
-    const saved = await this.posts.save(this.posts.create({ ...dto, crew, crewId: inCrew ? crewId : null, userId }));
-    if (crew && crewId) {
-      // 리워드 지급이 실패해도 글은 올라가야 한다. 다음 인증 때 빠진 보상(전원·연속)은 다시 판정된다
-      await rewardCertification(this.posts.manager, userId, crewId).catch((e) => console.error('크루 리워드 실패', e));
-    }
-    return saved;
+    // 크루 인증 리워드는 사진이 올라갈 때(setPhoto) 판정한다
+    return this.posts.save(this.posts.create({ ...dto, crew, crewId: inCrew ? crewId : null, userId }));
   }
 
   async update(userId: number, id: number, dto: UpdatePostDto) {
@@ -131,8 +127,13 @@ export class PostsService {
   }
 
   async setPhoto(userId: number, id: number, photo: Buffer) {
-    const { affected } = await this.posts.update({ id, userId }, { photo, hasPhoto: true });
-    if (!affected) throw new NotFoundException('게시물을 찾을 수 없어요.');
+    const post = await this.posts.findOneBy({ id, userId });
+    if (!post) throw new NotFoundException('게시물을 찾을 수 없어요.');
+    await this.posts.update({ id, userId }, { photo, hasPhoto: true });
+    // 식단 인증 = 사진 + 끼니 + 한마디(PRD 4.5). 크루 인증 글은 사진이 처음 올라갈 때 리워드를 판정한다
+    if (post.crew && post.crewId && !post.hasPhoto) {
+      await rewardCertification(this.posts.manager, userId, post.crewId).catch((e) => console.error('크루 리워드 실패', e));
+    }
     return {};
   }
 
@@ -173,7 +174,26 @@ export class PostsService {
   async listComments(userId: number, id: number) {
     await this.findVisible(userId, id);
     const rows = await this.comments.find({ where: { postId: id }, order: { id: 'ASC' } });
-    return rows.map(({ id, author, text, createdAt }) => ({ id, author, text, createdAt }));
+    const authors = rows.length ? await this.users.findBy({ id: In([...new Set(rows.map((r) => r.userId))]) }) : [];
+    return rows.map((c) => this.commentView(c, userId, authors.find((u) => u.id === c.userId)?.hasPhoto ?? false));
+  }
+
+  private commentView(c: PostComment, userId: number, hasPhoto: boolean) {
+    return {
+      id: c.id, userId: c.userId, author: c.author, text: c.text, createdAt: c.createdAt,
+      authorHasPhoto: hasPhoto, mine: c.userId === userId,
+    };
+  }
+
+  // 댓글 삭제: 내가 쓴 댓글, 또는 내 글에 달린 댓글
+  async removeComment(userId: number, postId: number, commentId: number) {
+    const post = await this.findVisible(userId, postId);
+    const comment = await this.comments.findOneBy({ id: commentId, postId });
+    if (!comment || (comment.userId !== userId && post.userId !== userId)) {
+      throw new NotFoundException('댓글을 찾을 수 없어요.');
+    }
+    await this.comments.delete({ id: commentId });
+    return {};
   }
 
   // shortcut: 불꽃은 저장하지 않고 알림만 보낸다(1회 제한은 앱이 기억). 불꽃 수를 보여 줘야 하면 테이블 추가
@@ -190,6 +210,6 @@ export class PostsService {
     const me = await this.users.findOneByOrFail({ id: userId });
     const saved = await this.comments.save(this.comments.create({ postId: id, userId, author: me.nickname, text }));
     await this.notify(post, userId, '댓글', (n) => `${n}님이 댓글을 남겼어요: ${text.slice(0, 30)}`);
-    return { id: saved.id, author: saved.author, text: saved.text, createdAt: saved.createdAt };
+    return this.commentView(saved, userId, me.hasPhoto);
   }
 }
