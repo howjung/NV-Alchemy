@@ -16,6 +16,12 @@ import { Nutrients, pickTip, Tip } from './tip';
 const MODEL = 'gemini-3.1-flash-lite';
 const URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
+// 실패 사유를 로그로 남긴다. Gemini 오류 본문에는 요청한 키·내용이 들어 있지 않다.
+async function failure(res: Response) {
+  const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  return `Gemini ${res.status} ${body?.error?.message ?? ''}`.slice(0, 300);
+}
+
 @Injectable()
 export class AiService {
   private readonly logger = new Logger(AiService.name);
@@ -82,7 +88,7 @@ export class AiService {
         }),
         signal: AbortSignal.timeout(10_000),
       });
-      if (!res.ok) throw new Error(`Gemini ${res.status}`);
+      if (!res.ok) throw new Error(await failure(res));
       const data = (await res.json()) as {
         candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
       };
@@ -121,7 +127,7 @@ export class AiService {
         }),
         signal: AbortSignal.timeout(20_000),
       });
-      if (!res.ok) throw new Error(`Gemini ${res.status}`);
+      if (!res.ok) throw new Error(await failure(res));
       const data = (await res.json()) as {
         candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
       };
