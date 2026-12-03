@@ -5,6 +5,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { imageMime } from '../ai/image-mime';
 import { UserId } from '../auth/user-id.decorator';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UsersService } from './users.service';
 
@@ -21,6 +22,11 @@ export class UsersController {
   @Patch()
   update(@UserId() userId: number, @Body() dto: UpdateProfileDto) {
     return this.users.updateMe(userId, dto);
+  }
+
+  @Patch('password')
+  changePassword(@UserId() userId: number, @Body() dto: ChangePasswordDto) {
+    return this.users.changePassword(userId, dto);
   }
 
   @Delete()

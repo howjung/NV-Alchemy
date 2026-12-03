@@ -6,6 +6,7 @@ import {
   IsString,
   Length,
   Matches,
+  IsBoolean,
   Max,
   Min,
 } from 'class-validator';
@@ -42,4 +43,12 @@ export class UpdateProfileDto {
   @IsInt()
   @Min(1)
   dailyCalorieGoal?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  alertMeal?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  alertCrew?: boolean;
 }

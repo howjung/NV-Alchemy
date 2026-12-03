@@ -12,6 +12,8 @@ import { PostLike } from '../posts/entities/post-like.entity';
 import { Post } from '../posts/entities/post.entity';
 import { RecordDay } from '../streak/entities/record-day.entity';
 import { Weight } from '../weights/entities/weight.entity';
+import { hashPassword, verifyPassword } from '../auth/password';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { User } from './entities/user.entity';
 
@@ -48,6 +50,16 @@ export class UsersService {
     }
     await this.users.update(id, dto);
     return this.findMe(id);
+  }
+
+  // 비밀번호 변경: 현재 비밀번호가 맞을 때만 바꾼다
+  async changePassword(id: number, dto: ChangePasswordDto) {
+    const user = await this.users.findOne({ where: { id }, select: { id: true, passwordHash: true } });
+    if (!user || !(await verifyPassword(dto.currentPassword, user.passwordHash))) {
+      throw new BadRequestException('현재 비밀번호가 맞지 않아요.');
+    }
+    await this.users.update(id, { passwordHash: await hashPassword(dto.newPassword) });
+    return {};
   }
 
   async setPhoto(id: number, photo: Buffer) {

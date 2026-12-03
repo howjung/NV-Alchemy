@@ -47,6 +47,13 @@ export class User {
   @Column({ default: false })
   hasPhoto: boolean;
 
+  // 알림 설정(프로필 · 알림 설정). 끄면 그 종류의 알림이 알림함에 보이지 않는다
+  @Column({ default: true })
+  alertMeal: boolean; // 식단 기록(포인트·연속 기록)
+
+  @Column({ default: true })
+  alertCrew: boolean; // 크루 활동(가입·인증·반응)
+
   @CreateDateColumn()
   createdAt: Date;
 }
