@@ -49,7 +49,7 @@ export class AiService {
           { calories: 0, carbs: 0, protein: 0, fat: 0 },
         )
       : null;
-    const tip = pickTip(eaten, goal);
+    const tip = pickTip(eaten, goal, rows.map((m) => m.mealType));
     if (tip.kind === 'none') return { ...tip, source: 'rule' };
 
     if (this.cacheDate !== today) {

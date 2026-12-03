@@ -5,7 +5,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { imageMime } from '../ai/image-mime';
 import { UserId } from '../auth/user-id.decorator';
-import { ChangePasswordDto } from './dto/change-password.dto';
+import { ChangePasswordDto, DeleteAccountDto } from './dto/change-password.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UsersService } from './users.service';
 
@@ -30,7 +30,8 @@ export class UsersController {
   }
 
   @Delete()
-  remove(@UserId() userId: number) {
+  async remove(@UserId() userId: number, @Body() dto: DeleteAccountDto) {
+    await this.users.checkPassword(userId, dto.password); // 비밀번호가 맞아야 지운다
     return this.users.remove(userId);
   }
 

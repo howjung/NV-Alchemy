@@ -68,6 +68,11 @@ export class CrewsController {
     return this.crews.kick(userId, targetId);
   }
 
+  @Get(':id') // 가입 전 미리보기('me'보다 뒤에 두어 /crews/me와 겹치지 않게)
+  preview(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.crews.preview(userId, id);
+  }
+
   @Post(':id/apply')
   apply(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
     return this.crews.apply(userId, id);

@@ -4,6 +4,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, ILike, In, Repository } from 'typeorm';
 import { Notification } from '../notifications/entities/notification.entity';
+import { Post } from '../posts/entities/post.entity';
 import { User } from '../users/entities/user.entity';
 import { dissolveCrew, leaveCrew } from './crew-ops';
 import { certification, weekReward } from './crew-reward';
@@ -53,6 +54,31 @@ export class CrewsService {
         status: me.crewId === c.id ? 'JOINED' : applied?.crewId === c.id ? 'PENDING' : null,
       })),
     );
+  }
+
+  // 가입 전 미리보기: 크루장, 연속 인증, 최근 공개 인증 사진(크루만 공개 글은 빼고 최대 6개)
+  async preview(userId: number, id: number) {
+    const crew = await this.crews.findOneBy({ id });
+    if (!crew) throw new NotFoundException('크루를 찾을 수 없어요.');
+    const [me, applied, cert, recent] = await Promise.all([
+      this.me(userId),
+      this.applications.findOneBy({ userId }),
+      certification(this.dataSource.manager, id),
+      this.dataSource.manager.find(Post, {
+        where: { crewId: id, crew: true, hasPhoto: true, visibility: '공개' },
+        order: { id: 'DESC' },
+        take: 6,
+        select: { id: true },
+      }),
+    ]);
+    return {
+      ...crew,
+      members: cert.members.length,
+      leader: cert.members.find((u) => u.role === 'LEADER')?.nickname ?? null,
+      streak: cert.streak,
+      photoPostIds: recent.map((p) => p.id),
+      status: me.crewId === id ? 'JOINED' : applied?.crewId === id ? 'PENDING' : null,
+    };
   }
 
   async create(userId: number, dto: CreateCrewDto) {

@@ -23,4 +23,8 @@ export class Food {
 
   @Column({ type: 'float' })
   fat: number; // g
+
+  // 1인분 양(g 또는 ml). 앱이 먹은 양의 기본값으로 쓴다
+  @Column({ type: 'float', default: 100 })
+  serving: number;
 }

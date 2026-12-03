@@ -1,3 +1,6 @@
+// DB는 시간대 없는 timestamp라, 서버가 한국 시간으로 돌면(내 Mac) 9시간 어긋난다. Render처럼 UTC로 맞춘다
+process.env.TZ = 'UTC';
+
 import { ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
