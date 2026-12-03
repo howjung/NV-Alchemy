@@ -318,7 +318,16 @@ class _SocialTabState extends State<SocialTab> {
                 signedIn && _serverMine == null
                     ? _LoadOrRetry(failed: _crewFailed, onRetry: _loadCrew)
                     : _inCrew
-                    ? _crew()
+                    ? signedIn
+                          // 당겨서 새로고침: 크루 정보·연속 인증·리워드·크루원·인증 글을 다시 받는다
+                          ? RefreshIndicator(
+                              onRefresh: () => Future.wait([
+                                _loadCrew(),
+                                loadCrewPosts().catchError((_) {}),
+                              ]),
+                              child: _crew(),
+                            )
+                          : _crew()
                     : _empty(),
             },
           ),
@@ -555,6 +564,7 @@ class _SocialTabState extends State<SocialTab> {
 
   Widget _crew() => ListView(
     key: const PageStorageKey('my-crew'),
+    physics: const AlwaysScrollableScrollPhysics(), // 내용이 짧아도 당길 수 있게
     padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
     children: [
       Row(

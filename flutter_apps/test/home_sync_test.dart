@@ -617,6 +617,35 @@ void main() {
       expect(find.text('이번 주 45 / 300P'), findsOneWidget);
     });
 
+    testWidgets('pulling down the crew main reloads it from the server', (
+      tester,
+    ) async {
+      final crew = {
+        'id': 5,
+        'name': '러닝 크루',
+        'goal': '',
+        'intro': '',
+        'maxMembers': 5,
+        'members': 1,
+        'status': 'JOINED',
+      };
+      final server = await openSocial(
+        tester,
+        [],
+        view: SocialView.crew,
+        mine: {'crew': crew, 'role': 'LEADER', 'applied': null},
+      );
+      final before = server.calls.where((c) => c == 'GET /crews/me').length;
+
+      await tester.fling(find.text('러닝 크루'), const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+
+      expect(
+        server.calls.where((c) => c == 'GET /crews/me').length,
+        greaterThan(before),
+      );
+    });
+
     testWidgets('the leader edits the crew info', (tester) async {
       final crew = {
         'id': 5,
