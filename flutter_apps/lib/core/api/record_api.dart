@@ -172,6 +172,7 @@ typedef AppNotification = ({
   String body,
   DateTime createdAt,
   bool isRead,
+  String? link, // 누르면 갈 곳(서버가 정한다). 없으면 이동하지 않는다
 });
 
 /// 홈 알림 아이콘의 점. 로그인 전(예시 알림)은 켜 둔다.
@@ -185,12 +186,16 @@ Future<List<AppNotification>> fetchNotifications() async => [
       body: row['body'] as String,
       createdAt: DateTime.parse(row['createdAt'] as String),
       isRead: row['isRead'] as bool,
+      link: row['link'] as String?,
     ),
 ];
 
 /// 서버의 읽지 않은 알림이 있는지 보고 홈 점을 맞춘다.
 Future<void> refreshUnread() async =>
     unreadNotifier.value = (await fetchNotifications()).any((n) => !n.isRead);
+
+Future<void> readNotification(int id) async =>
+    send('PATCH', '/notifications/$id/read');
 
 Future<void> readAllNotifications() async =>
     send('PATCH', '/notifications/read');
@@ -208,6 +213,7 @@ typedef ServerPost = ({
   String visibility,
   bool crew,
   int? crewId,
+  String? crewName,
   int likes,
   bool liked,
   int commentCount,
@@ -228,6 +234,7 @@ Future<List<ServerPost>> fetchPosts([String path = '/posts']) async => [
       visibility: row['visibility'] as String,
       crew: row['crew'] as bool,
       crewId: row['crewId'] as int?,
+      crewName: row['crewName'] as String?,
       likes: row['likes'] as int,
       liked: row['liked'] as bool,
       commentCount: row['commentCount'] as int,
@@ -270,6 +277,8 @@ Future<void> updatePostRecord(
 });
 
 Future<void> deletePostRecord(int id) async => send('DELETE', '/posts/$id');
+
+Future<void> sendFlameRecord(int id) async => send('POST', '/posts/$id/flame');
 
 Future<({bool liked, int likes})> toggleLikeRecord(int id) async {
   final row = await send('POST', '/posts/$id/like');

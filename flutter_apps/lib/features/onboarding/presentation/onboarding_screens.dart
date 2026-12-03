@@ -50,6 +50,7 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen> {
         );
       }
       if (!mounted) return;
+      resetUserData(); // 이 기기에 남은 이전 계정의 프로필·배송지·카드를 지운다
       userProfile
         ..['name'] = nickname
         ..['gender'] = male ? '남성' : '여성'
@@ -297,9 +298,10 @@ class BodyGoalOnboardingScreen extends StatefulWidget {
 
 class _BodyGoalOnboardingScreenState extends State<BodyGoalOnboardingScreen> {
   int _activity = 1;
-  final _height = TextEditingController(text: userProfile['height']);
-  final _current = TextEditingController(text: userProfile['weight']);
-  final _goal = TextEditingController(text: userProfile['goal']);
+  // 새로 가입하는 사람이라 빈칸에서 시작한다(기기에 남은 이전 계정 값을 보여 주지 않는다).
+  final _height = TextEditingController();
+  final _current = TextEditingController();
+  final _goal = TextEditingController();
   bool _busy = false;
 
   Future<void> _next() async {

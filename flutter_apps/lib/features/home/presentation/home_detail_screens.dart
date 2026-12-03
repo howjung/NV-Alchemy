@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
 import '../../../core/widgets/antifreeze_widgets.dart';
 import '../../../core/widgets/app_screen_frame.dart';
+import '../../social/presentation/social_tab.dart';
 
 const _title = TextStyle(color: AppTheme.primary, fontWeight: FontWeight.bold);
 const _detail = TextStyle(color: AppTheme.muted, fontSize: 13);
@@ -28,6 +29,7 @@ typedef _Alert = ({
   String time,
   int icon,
   bool unread,
+  String? link,
 });
 
 // 로그인 전(개발자 지름길)에 보여 주는 예시 알림. 앞의 둘이 안 읽은 알림이다.
@@ -42,6 +44,7 @@ final _examples = [
       time: a.$4,
       icon: i,
       unread: i < 2,
+      link: null,
     ),
 ];
 
@@ -68,6 +71,7 @@ _Alert _fromServer(AppNotification n, DateTime today) {
     // shortcut: 아이콘은 제목으로 고른다(0 포인트, 1 연속 기록). 알림 종류가 늘면 서버에 kind를 둔다
     icon: n.title.contains('연속') ? 1 : 0,
     unread: !n.isRead,
+    link: n.link,
   );
 }
 
@@ -182,6 +186,31 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     widget.onRead?.call();
   }
 
+  // 누르면 그 알림만 읽음으로 바꾸고 관련 화면으로 간다
+  Future<void> _open(_Alert alert) async {
+    final id = alert.id;
+    if (alert.unread && id != null) {
+      final i = _shown.indexOf(alert);
+      setState(
+        () => _shown[i] = (
+          key: alert.key,
+          id: id,
+          group: alert.group,
+          title: alert.title,
+          body: alert.body,
+          time: alert.time,
+          icon: alert.icon,
+          unread: false,
+          link: alert.link,
+        ),
+      );
+      readNotification(id)
+          .then((_) => refreshUnread())
+          .catchError((_) {}); // 실패해도 이동은 한다(다음에 열면 다시 안 읽음으로 보인다)
+    }
+    await openNotificationLink(context, alert.link!);
+  }
+
   Future<void> _delete(_Alert alert) async {
     setState(() => _shown.remove(alert));
     showAppToast(context, '알림을 삭제했어요');
@@ -259,43 +288,50 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   ),
                 ),
                 onDismissed: (_) => _delete(a),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SvgPicture.asset(
-                        'assets/images/home_alert_${a.icon}.svg',
-                        width: 44,
-                        height: 44,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                child: InkWell(
+                  // 크루 신청이면 신청 중인 크루원, 반응이면 그 게시물로 간다
+                  onTap: a.link == null ? null : () => _open(a),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SvgPicture.asset(
+                          'assets/images/home_alert_${a.icon}.svg',
+                          width: 44,
+                          height: 44,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                a.title,
+                                style: _title.copyWith(fontSize: 14),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(a.body, style: _detail),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text(a.title, style: _title.copyWith(fontSize: 14)),
-                            const SizedBox(height: 5),
-                            Text(a.body, style: _detail),
+                            Text(a.time, style: _detail.copyWith(fontSize: 11)),
+                            if (_unread && a.unread) ...[
+                              const SizedBox(height: 8),
+                              const Icon(
+                                Icons.circle,
+                                size: 9,
+                                color: Color(0xFF49B3C5),
+                              ),
+                            ],
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(a.time, style: _detail.copyWith(fontSize: 11)),
-                          if (_unread && a.unread) ...[
-                            const SizedBox(height: 8),
-                            const Icon(
-                              Icons.circle,
-                              size: 9,
-                              color: Color(0xFF49B3C5),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

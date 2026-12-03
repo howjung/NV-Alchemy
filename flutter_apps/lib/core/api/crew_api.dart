@@ -17,6 +17,9 @@ typedef MyCrew = ({
   ServerCrew? crew,
   String? role,
   ({int id, String name})? applied,
+  int streak, // 크루와 함께 연속 N일(가입 멤버 2명 이상일 때만 센다)
+  List<int> certifiedToday, // 오늘 크루 인증한 크루원 userId
+  int weekReward, // 이번 주 받은 크루 리워드(최대 300P)
 });
 
 typedef CrewMember = ({int userId, String nickname, String role, bool mine});
@@ -51,8 +54,26 @@ Future<MyCrew> fetchMyCrew() async {
     applied: applied == null
         ? null
         : (id: applied['id'] as int, name: applied['name'] as String),
+    streak: data['streak'] as int? ?? 0,
+    certifiedToday: [
+      for (final id in data['certifiedToday'] as List? ?? const []) id as int,
+    ],
+    weekReward: data['weekReward'] as int? ?? 0,
   );
 }
+
+/// 크루 정보 수정(크루장만).
+Future<void> updateCrewRecord({
+  required String name,
+  required String goal,
+  required String intro,
+  required int maxMembers,
+}) async => send('PATCH', '/crews/me', {
+  'name': name,
+  'goal': goal,
+  'intro': intro,
+  'maxMembers': maxMembers,
+});
 
 Future<void> createCrewRecord({
   required String name,

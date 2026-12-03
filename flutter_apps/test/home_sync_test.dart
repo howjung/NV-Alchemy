@@ -42,6 +42,9 @@ class _FakeServer {
   final posts = <Map<String, Object?>>[];
   final crews = <Map<String, Object?>>[];
   final crewPosts = <Map<String, Object?>>[];
+  final members = <Map<String, Object?>>[
+    {'userId': 1, 'nickname': '테스터', 'role': 'LEADER', 'mine': true},
+  ];
   Map<String, Object?> mine = {'crew': null, 'role': null, 'applied': null};
   Map<String, Object?> streak = {
     'days': 0,
@@ -111,10 +114,11 @@ class _FakeServer {
       return _json(crew, 201);
     }
     if (path == '/crews/me') body = mine;
-    if (path == '/crews/me/members') {
-      body = [
-        {'userId': 1, 'nickname': '테스터', 'role': 'LEADER', 'mine': true},
-      ];
+    if (path == '/crews/me/members') body = members;
+    if (path == '/crews/me/applicants') body = <Object>[];
+    if (path.startsWith('/crews/me/members/') && request.method == 'DELETE') {
+      members.removeWhere((m) => path.endsWith('/${m['userId']}'));
+      return _json({}, 200);
     }
     if (path == '/crews/me/application' && request.method == 'DELETE') {
       crews.first['status'] = null;
@@ -431,6 +435,7 @@ void main() {
       List<Map<String, Object?>> crews = const [],
       Map<String, Object?>? mine,
       List<Map<String, Object?>> crewPosts = const [],
+      List<Map<String, Object?>> members = const [],
     }) async {
       tester.view.physicalSize = const Size(402, 874);
       tester.view.devicePixelRatio = 1;
@@ -440,6 +445,7 @@ void main() {
       server.crews.addAll(crews);
       if (mine != null) server.mine = mine;
       server.crewPosts.addAll(crewPosts);
+      server.members.addAll(members);
       (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
       await tester.pumpWidget(
         MaterialApp(home: MainShell(initialSocialView: view)),
@@ -561,6 +567,127 @@ void main() {
       },
     );
 
+    testWidgets('the feed mixes my posts and others, newest first', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      // 내 글(1번)이 다른 사람 글(2번)보다 먼저 올라왔다
+      await openSocial(tester, [
+        post(1, '테스터', mine: true),
+        post(2, '다른사람', mine: false),
+      ]);
+
+      await tester.tap(tiles().first);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('다른사람의 점심'), findsWidgets);
+      semantics.dispose();
+    });
+
+    testWidgets('the crew main shows the server streak and weekly reward', (
+      tester,
+    ) async {
+      final crew = {
+        'id': 5,
+        'name': '러닝 크루',
+        'goal': '-5kg',
+        'intro': '',
+        'maxMembers': 5,
+        'members': 2,
+        'status': 'JOINED',
+      };
+      await openSocial(
+        tester,
+        [],
+        view: SocialView.crew,
+        mine: {
+          'crew': crew,
+          'role': 'LEADER',
+          'applied': null,
+          'streak': 3,
+          'certifiedToday': [1],
+          'weekReward': 45,
+        },
+        members: [
+          {'userId': 2, 'nickname': '크루원', 'role': 'MEMBER', 'mine': false},
+        ],
+      );
+
+      expect(find.text('크루와 함께 연속 3일'), findsOneWidget);
+      expect(find.text('이번 주 45 / 300P'), findsOneWidget);
+    });
+
+    testWidgets('the leader edits the crew info', (tester) async {
+      final crew = {
+        'id': 5,
+        'name': '러닝 크루',
+        'goal': '-5kg',
+        'intro': '',
+        'maxMembers': 5,
+        'members': 1,
+        'status': 'JOINED',
+      };
+      final server = await openSocial(
+        tester,
+        [],
+        view: SocialView.crew,
+        mine: {'crew': crew, 'role': 'LEADER', 'applied': null},
+      );
+
+      await tester.tap(find.byTooltip('크루 메뉴'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('크루 정보 수정'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('러닝 크루'), findsWidgets); // 기존 값이 채워져 있다
+      await tester.enterText(find.byType(TextFormField).first, '아침 러닝');
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('PATCH /crews/me'));
+      expect(find.text('크루 정보를 수정했어요.'), findsOneWidget);
+    });
+
+    testWidgets('the leader confirms before kicking a member', (tester) async {
+      final crew = {
+        'id': 5,
+        'name': '러닝 크루',
+        'goal': '',
+        'intro': '',
+        'maxMembers': 5,
+        'members': 2,
+        'status': 'JOINED',
+      };
+      final server = await openSocial(
+        tester,
+        [],
+        view: SocialView.crew,
+        mine: {'crew': crew, 'role': 'LEADER', 'applied': null},
+      );
+      server.members.add({
+        'userId': 2,
+        'nickname': '크루원',
+        'role': 'MEMBER',
+        'mine': false,
+      });
+
+      await tester.tap(find.byTooltip('크루 메뉴'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('크루원 목록'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('추방하기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('크루원님을 추방하시겠습니까?'), findsOneWidget);
+      expect(server.calls, isNot(contains('DELETE /crews/me/members/2')));
+
+      await tester.tap(find.text('추방하기').last);
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('DELETE /crews/me/members/2'));
+      expect(find.text('크루원님을 추방했어요.'), findsOneWidget);
+    });
+
     testWidgets('the comment count comes from the server before opening', (
       tester,
     ) async {
@@ -659,6 +786,19 @@ void main() {
       expect(find.text('오후 12:00'), findsOneWidget);
       // 예시 알림은 보이지 않는다.
       expect(find.text('기록이 끊겨 물방울이 얼었어요'), findsNothing);
+    });
+
+    testWidgets('tapping a crew application opens the applicants page', (
+      tester,
+    ) async {
+      await openAlerts(tester, [
+        {...note(1, '크루 가입 신청'), 'link': 'crew/applicants'},
+      ]);
+
+      await tester.tap(find.text('크루 가입 신청'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('신청 중인 크루원'), findsOneWidget);
     });
 
     testWidgets('swiping deletes it on the server too', (tester) async {

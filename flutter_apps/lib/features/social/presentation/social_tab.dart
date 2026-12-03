@@ -4,6 +4,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/crew_api.dart';
+import '../../../core/api/record_api.dart' show refreshPoints;
+import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/moderation.dart';
 import '../../../core/state/my_posts.dart';
 import '../../../core/theme/app_theme.dart';
@@ -136,6 +138,21 @@ class _SocialTabState extends State<SocialTab> {
     inCrew.value = _inCrew;
   }
 
+  // 로그인하면 서버 값, 로그인 전은 Figma 예시(연속 5일·25P·앞의 두 명 인증).
+  int get _weekReward => signedIn ? _serverMine?.weekReward ?? 0 : 25;
+
+  String get _streakLabel {
+    if (!signedIn) return '크루와 함께 연속 5일';
+    if (_serverMembers.length < 2) return '크루원이 2명 이상이면 연속 인증이 시작돼요';
+    return '크루와 함께 연속 ${_serverMine?.streak ?? 0}일';
+  }
+
+  bool _certified(int i) => signedIn
+      ? i < _serverMembers.length &&
+            (_serverMine?.certifiedToday.contains(_serverMembers[i].userId) ??
+                false)
+      : i < 2;
+
   List<String> get _memberNames => signedIn
       ? [for (final m in _serverMembers) m.mine ? '나' : m.nickname]
       : _created != null
@@ -261,10 +278,12 @@ class _SocialTabState extends State<SocialTab> {
                           ? const [
                               AppMenuItem('leave', '크루 탈퇴하기', danger: true),
                             ]
-                          : const [
-                              AppMenuItem('requests', '신청 중인 크루원'),
-                              AppMenuItem('members', '크루원 목록'),
-                              AppMenuItem('leave', '크루 삭제', danger: true),
+                          : [
+                              if (signedIn)
+                                const AppMenuItem('edit', '크루 정보 수정'),
+                              const AppMenuItem('requests', '신청 중인 크루원'),
+                              const AppMenuItem('members', '크루원 목록'),
+                              const AppMenuItem('leave', '크루 삭제', danger: true),
                             ],
                       child: const Padding(
                         padding: EdgeInsets.all(10),
@@ -554,7 +573,7 @@ class _SocialTabState extends State<SocialTab> {
       ),
       const SizedBox(height: 4),
       Text(_subtitle, style: const TextStyle(color: _muted)),
-      if (!signedIn) ...[
+      ...[
         const SizedBox(height: 10),
         Row(
           children: [
@@ -566,9 +585,9 @@ class _SocialTabState extends State<SocialTab> {
               ),
             ),
             const SizedBox(width: 8),
-            const Text(
-              '크루와 함께 연속 5일',
-              style: TextStyle(color: _muted, fontSize: 13),
+            Text(
+              _streakLabel,
+              style: const TextStyle(color: _muted, fontSize: 13),
             ),
           ],
         ),
@@ -580,13 +599,19 @@ class _SocialTabState extends State<SocialTab> {
         icon: Icons.camera_alt_outlined,
       ),
       const SizedBox(height: 24),
-      if (!signedIn) ...[
+      ...[
         InkWell(
           onTap: () => showDialog<void>(
             context: context,
             builder: (context) => AlertDialog(
               title: const Text('리워드 규칙'),
-              content: const Text('이번 주 크루 식단 인증 포인트는 25 / 300P예요.'),
+              content: Text(
+                '이번 주 크루 리워드는 $_weekReward / 300P예요.\n\n'
+                '· 크루 식단 인증(하루 첫 인증) 5P\n'
+                '· 크루원 전원 인증 20P\n'
+                '· 크루 7일 연속 인증 50P\n\n'
+                '크루 리워드는 하루 100P, 주간(월~일) 300P까지 쌓여요.',
+              ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
@@ -595,22 +620,25 @@ class _SocialTabState extends State<SocialTab> {
               ],
             ),
           ),
-          child: const Row(
+          child: Row(
             children: [
-              Expanded(
+              const Expanded(
                 child: Text(
                   '리워드 규칙',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
-              Text('이번 주 25 / 300P', style: TextStyle(color: _muted)),
-              Icon(Icons.chevron_right, color: _muted),
+              Text(
+                '이번 주 $_weekReward / 300P',
+                style: const TextStyle(color: _muted),
+              ),
+              const Icon(Icons.chevron_right, color: _muted),
             ],
           ),
         ),
         const SizedBox(height: 8),
         LinearProgressIndicator(
-          value: 25 / 300,
+          value: _weekReward / 300,
           minHeight: 6,
           color: const Color(0xFF49B3C5),
           backgroundColor: AppTheme.border,
@@ -627,7 +655,7 @@ class _SocialTabState extends State<SocialTab> {
               onTap: () => _crewAction('members'),
               child: Column(
                 children: [
-                  _avatar(26, highlighted: i < 2),
+                  _avatar(26, highlighted: _certified(i)),
                   const SizedBox(height: 5),
                   Text(
                     _memberNames[i],
@@ -707,17 +735,18 @@ class _SocialTabState extends State<SocialTab> {
 
   Widget _feed() {
     final query = _query.trim();
-    // 내가 올린 글이 맨 앞, 그다음 샘플 피드. 비공개·크루만 공개 글도 내게는 보인다.
-    final mine = [
+    // 비공개·크루만 공개인 내 글도 내게는 보인다. 로그인하면 남의 공개 글과 섞어
+    // 새 글 먼저(서버 번호가 클수록 최근) 보여 주고, 로그인 전은 내 글 다음에 Figma 샘플.
+    final posts = [
       for (final p in myPosts.value)
         if (p.caption.contains(query) || query.isEmpty) p,
-    ];
-    // 로그인하면 서버에서 받은 남의 공개 글, 아니면 Figma 샘플 피드.
-    final others = [
       for (final p in otherPosts.value)
         if (isPostVisible(p.id) && (p.caption.contains(query) || query.isEmpty))
           p,
     ];
+    if (signedIn) {
+      posts.sort((a, b) => serverIdOf(b.id)!.compareTo(serverIdOf(a.id)!));
+    }
     final samples = [
       if (!signedIn && '김민지 점심 식단'.contains(query))
         for (var i = 0; i < 15; i++)
@@ -732,12 +761,10 @@ class _SocialTabState extends State<SocialTab> {
         crossAxisSpacing: 2,
         mainAxisSpacing: 2,
       ),
-      itemCount: mine.length + others.length + samples.length,
+      itemCount: posts.length + samples.length,
       itemBuilder: (_, index) {
-        if (index < mine.length + others.length) {
-          final post = index < mine.length
-              ? mine[index]
-              : others[index - mine.length];
+        if (index < posts.length) {
+          final post = posts[index];
           final photo = post.id.abs() % 15;
           return _tappableTile(
             photo,
@@ -745,12 +772,12 @@ class _SocialTabState extends State<SocialTab> {
               photo,
               postId: post.id,
               caption: post.caption,
-              time: post.time,
+              time: post.timeLabel,
             ),
             post.id,
           );
         }
-        final sample = samples[index - mine.length - others.length];
+        final sample = samples[index - posts.length];
         return _tappableTile(sample, () => _openPost(sample));
       },
     );
@@ -865,10 +892,36 @@ class _SocialTabState extends State<SocialTab> {
       return;
     }
     if (mounted) showAppToast(context, '게시물을 올렸어요.');
+    if (crew && signedIn) {
+      _loadCrew(); // 연속 인증·이번 주 리워드·오늘 인증 표시
+      refreshPoints().catchError((_) {}); // 크루 리워드가 잔액에 들어간다
+    }
   }
 
   // 로그인하면 탈퇴·삭제·신청 수락·추방이 모두 서버에서 처리된다.
   Future<void> _serverCrewAction(String action) async {
+    final crew = _serverMine?.crew;
+    if (action == 'edit' && crew != null) {
+      final result = await Navigator.of(context)
+          .push<({String name, String goal, String description, int capacity})>(
+            MaterialPageRoute(builder: (_) => CreateCrewScreen(initial: crew)),
+          );
+      if (result == null || !mounted) return;
+      try {
+        await updateCrewRecord(
+          name: result.name,
+          goal: result.goal,
+          intro: result.description,
+          maxMembers: result.capacity,
+        );
+      } on ApiException catch (e) {
+        if (mounted) showAppToast(context, e.message); // 예: 현재 인원보다 작게
+        return;
+      }
+      await _loadCrew();
+      if (mounted) showAppToast(context, '크루 정보를 수정했어요.');
+      return;
+    }
     if (action == 'leave') {
       final leader = _leader;
       final confirmed = await showConfirmPopup(
@@ -894,7 +947,7 @@ class _SocialTabState extends State<SocialTab> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => action == 'requests'
-            ? const _ApplicantsPage()
+            ? const CrewApplicantsPage()
             : _MembersPage(leader: _leader),
       ),
     );
@@ -993,8 +1046,58 @@ class _SocialTabState extends State<SocialTab> {
   }
 }
 
+/// 알림을 눌렀을 때 갈 곳을 연다. 'crew/applicants'·'crew'·'crew/explore'·'post/<서버 번호>'.
+Future<void> openNotificationLink(BuildContext context, String link) async {
+  switch (link) {
+    case 'crew/applicants':
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const CrewApplicantsPage()),
+      );
+    case 'crew':
+      await Navigator.pushNamed(context, AppRoutes.crew);
+    case 'crew/explore':
+      await Navigator.pushNamed(context, AppRoutes.crewExplore);
+    default:
+      final id = int.tryParse(link.replaceFirst('post/', ''));
+      if (id == null) return;
+      // 반응 알림은 내 글에 온다. 아직 못 받았으면 한 번 받아 온다
+      MyPost? find() {
+        for (final p in myPosts.value) {
+          if (p.id == -id) return p;
+        }
+        return null;
+      }
+
+      if (find() == null) {
+        try {
+          await loadPosts();
+        } catch (_) {}
+      }
+      final post = find();
+      if (!context.mounted) return;
+      if (post == null) {
+        showAppToast(context, '게시물을 찾을 수 없어요. 삭제됐을 수 있어요.');
+        return;
+      }
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => PostDetailScreen(
+            photoIndex: post.id.abs() % 15,
+            postId: post.id,
+            caption: post.caption,
+            time: post.timeLabel,
+            store: postStore,
+          ),
+        ),
+      );
+  }
+}
+
 class CreateCrewScreen extends StatefulWidget {
-  const CreateCrewScreen({super.key});
+  const CreateCrewScreen({this.initial, super.key});
+
+  /// 있으면 크루 정보 수정 화면(값을 채워 두고 "저장")이 된다.
+  final ServerCrew? initial;
 
   @override
   State<CreateCrewScreen> createState() => _CreateCrewScreenState();
@@ -1002,15 +1105,15 @@ class CreateCrewScreen extends StatefulWidget {
 
 class _CreateCrewScreenState extends State<CreateCrewScreen> {
   final _form = GlobalKey<FormState>();
-  String _name = '';
-  String _goal = '';
-  String _description = '';
-  int _capacity = 5;
+  late String _name = widget.initial?.name ?? '';
+  late String _goal = widget.initial?.goal ?? '';
+  late String _description = widget.initial?.intro ?? '';
+  late int _capacity = widget.initial?.maxMembers ?? 5;
 
   @override
   Widget build(BuildContext context) => _SocialPage(
-    title: '크루 생성',
-    action: _button('크루 생성', () {
+    title: widget.initial == null ? '크루 생성' : '크루 정보 수정',
+    action: _button(widget.initial == null ? '크루 생성' : '저장', () {
       if (_form.currentState!.validate()) {
         Navigator.pop(context, (
           name: _name.trim(),
@@ -1028,6 +1131,7 @@ class _CreateCrewScreenState extends State<CreateCrewScreen> {
           _field(
             '크루 이름 설정',
             '크루 이름을 입력하세요',
+            initial: _name,
             onChanged: (value) => _name = value,
             validator: (value) {
               final name = (value ?? '').trim();
@@ -1038,6 +1142,7 @@ class _CreateCrewScreenState extends State<CreateCrewScreen> {
           _field(
             '크루 목표 설정',
             '예) 5kg 감량',
+            initial: _goal,
             onChanged: (value) => _goal = value,
             validator: (value) {
               return (value ?? '').trim().length > 40
@@ -1049,6 +1154,7 @@ class _CreateCrewScreenState extends State<CreateCrewScreen> {
             '크루 소개',
             '크루를 한 줄로 소개해 주세요',
             lines: 3,
+            initial: _description,
             onChanged: (value) => _description = value,
             validator: (value) => (value ?? '').trim().length > 100
                 ? '크루 소개는 100자 이하로 입력하세요'
@@ -1365,6 +1471,7 @@ Widget _field(
   String label,
   String hint, {
   int lines = 1,
+  String? initial,
   ValueChanged<String>? onChanged,
   FormFieldValidator<String>? validator,
 }) => Padding(
@@ -1375,6 +1482,7 @@ Widget _field(
       Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
       const SizedBox(height: 6),
       TextFormField(
+        initialValue: initial,
         maxLines: lines,
         onChanged: onChanged,
         validator: validator,
@@ -1422,14 +1530,14 @@ class _LoadOrRetry extends StatelessWidget {
 }
 
 /// 크루장의 "신청 중인 크루원". 수락하면 크루원이 되고, 거절하면 신청이 지워진다.
-class _ApplicantsPage extends StatefulWidget {
-  const _ApplicantsPage();
+class CrewApplicantsPage extends StatefulWidget {
+  const CrewApplicantsPage({super.key});
 
   @override
-  State<_ApplicantsPage> createState() => _ApplicantsPageState();
+  State<CrewApplicantsPage> createState() => _ApplicantsPageState();
 }
 
-class _ApplicantsPageState extends State<_ApplicantsPage> {
+class _ApplicantsPageState extends State<CrewApplicantsPage> {
   List<Applicant>? _rows;
   bool _failed = false;
 
@@ -1453,9 +1561,10 @@ class _ApplicantsPageState extends State<_ApplicantsPage> {
     }
   }
 
-  Future<void> _act(Future<void> Function() call) async {
+  Future<void> _act(Future<void> Function() call, String done) async {
     try {
       await call();
+      if (mounted) showAppToast(context, done);
     } on ApiException catch (e) {
       if (mounted) showAppToast(context, e.message); // 예: 정원이 가득 찼어요
     }
@@ -1485,14 +1594,18 @@ class _ApplicantsPageState extends State<_ApplicantsPage> {
                       ActionChip(
                         label: const Text('수락'),
                         backgroundColor: _tint,
-                        onPressed: () =>
-                            _act(() => acceptApplicant(row.userId)),
+                        onPressed: () => _act(
+                          () => acceptApplicant(row.userId),
+                          '${row.nickname}님의 가입을 수락했어요.',
+                        ),
                       ),
                       const SizedBox(width: 8),
                       ActionChip(
                         label: const Text('거절'),
-                        onPressed: () =>
-                            _act(() => rejectApplicant(row.userId)),
+                        onPressed: () => _act(
+                          () => rejectApplicant(row.userId),
+                          '${row.nickname}님의 신청을 거절했어요.',
+                        ),
                       ),
                     ],
                   ),
@@ -1539,12 +1652,14 @@ class _MembersPageState extends State<_MembersPage> {
   Future<void> _kick(CrewMember member) async {
     final confirmed = await showConfirmPopup(
       context,
-      title: '크루원을 추방하시겠습니까?',
+      title: '${member.nickname}님을 추방하시겠습니까?',
+      message: '추방하면 이 크루원의 크루 인증 글은 크루에서 빠져요.',
       confirmLabel: '추방하기',
     );
     if (!confirmed || !mounted) return;
     try {
       await kickMember(member.userId);
+      if (mounted) showAppToast(context, '${member.nickname}님을 추방했어요.');
     } on ApiException catch (e) {
       if (mounted) showAppToast(context, e.message);
     }

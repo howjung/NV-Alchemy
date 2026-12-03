@@ -123,6 +123,10 @@ class PostInteractionStore extends ChangeNotifier {
     if (state.flameSent) return;
     state.flameSent = true;
     notifyListeners();
+    // shortcut: 보낸 표시는 앱 안에만 있어 다시 켜면 또 보낼 수 있다. 서버에 불꽃을 저장할 때 막는다
+    final id = serverIdOf(post);
+    // 알림만 가므로 실패해도 화면은 그대로 둔다
+    if (id != null) sendFlameRecord(id).catchError((_) {});
   }
 
   Future<void> addComment(int post, String text) async {
@@ -250,7 +254,10 @@ class PostDetailScreen extends StatelessWidget {
                       tooltip: '게시물 메뉴',
                       offset: const Offset(-88, -14),
                       width: 164,
-                      items: postMenuItems(mine: (postId ?? photoIndex) < 0),
+                      items: postMenuItems(
+                        mine: (postId ?? photoIndex) < 0,
+                        postId: postId ?? photoIndex,
+                      ),
                       onSelected: (action) => handlePostMenu(
                         context,
                         action: action,

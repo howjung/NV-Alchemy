@@ -11,6 +11,7 @@ import '../../../core/state/body_metrics.dart';
 import '../../../core/state/user_data.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../social/presentation/post_detail_screen.dart';
+import '../../social/presentation/post_moderation.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'profile_text.dart';
 
@@ -1714,7 +1715,7 @@ class _ProfileTabState extends State<ProfileTab> {
   Future<String?> _editPostText(BuildContext context, String current) =>
       showDialog<String>(
         context: context,
-        builder: (_) => _PostTextDialog(initial: current),
+        builder: (_) => PostTextDialog(initial: current),
       );
 
   Widget _help(BuildContext context) {
@@ -2312,47 +2313,3 @@ void _infoSheet(BuildContext context, String title, String sub, String body) =>
         ),
       ),
     );
-
-// 게시물 내용 수정 다이얼로그. 빈 내용은 저장할 수 없다.
-class _PostTextDialog extends StatefulWidget {
-  const _PostTextDialog({required this.initial});
-
-  final String initial;
-
-  @override
-  State<_PostTextDialog> createState() => _PostTextDialogState();
-}
-
-class _PostTextDialogState extends State<_PostTextDialog> {
-  late final _controller = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('내용 수정'),
-    content: TextField(
-      controller: _controller,
-      autofocus: true,
-      minLines: 3,
-      maxLines: 6,
-      onChanged: (_) => setState(() {}),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('취소'),
-      ),
-      TextButton(
-        onPressed: _controller.text.trim().isEmpty
-            ? null
-            : () => Navigator.pop(context, _controller.text.trim()),
-        child: const Text('저장'),
-      ),
-    ],
-  );
-}

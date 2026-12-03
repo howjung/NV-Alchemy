@@ -5,9 +5,15 @@ import '../../../core/state/my_posts.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
 
-/// 게시물 메뉴 항목. 내 글은 삭제만, 남의 글은 관심 없음·신고·차단.
-List<AppMenuItem<String>> postMenuItems({required bool mine}) => mine
-    ? const [AppMenuItem('delete', '삭제', danger: true)]
+/// 게시물 메뉴 항목. 내 글은 내용 수정·공개 범위 변경·삭제, 남의 글은 관심 없음·신고·차단.
+List<AppMenuItem<String>> postMenuItems({required bool mine, int? postId}) =>
+    mine
+    ? [
+        const AppMenuItem('edit', '내용 수정'),
+        for (final v in ['공개', '비공개', if (inCrew.value) '크루만 공개'])
+          if (v != _mine(postId)?.visibility) AppMenuItem(v, '$v로 변경'),
+        const AppMenuItem('delete', '삭제', danger: true),
+      ]
     : const [
         AppMenuItem('hide', '관심 없음'),
         AppMenuItem('report', '신고하기'),
@@ -24,6 +30,19 @@ Future<void> handlePostMenu(
 }) async {
   final author = authorOf(postId);
   switch (action) {
+    case 'edit':
+      final post = _mine(postId);
+      if (post == null) return;
+      final text = await showDialog<String>(
+        context: context,
+        builder: (_) => PostTextDialog(initial: post.caption),
+      );
+      if (text == null || !context.mounted) return;
+      updateMyPost(postId, caption: text);
+      showAppToast(context, '저장되었어요.');
+    case '공개' || '비공개' || '크루만 공개':
+      updateMyPost(postId, visibility: action);
+      showAppToast(context, '공개 설정을 "$action"(으)로 바꿨어요.');
     case 'hide':
       hidePost(postId);
       showAppToast(context, '관심 없는 게시물로 표시했어요.');
@@ -101,5 +120,57 @@ class _ReportSheet extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+MyPost? _mine(int? id) {
+  for (final p in myPosts.value) {
+    if (p.id == id) return p;
+  }
+  return null;
+}
+
+// 게시물 내용 수정 다이얼로그. 빈 내용은 저장할 수 없다.
+class PostTextDialog extends StatefulWidget {
+  const PostTextDialog({required this.initial, super.key});
+
+  final String initial;
+
+  @override
+  State<PostTextDialog> createState() => PostTextDialogState();
+}
+
+class PostTextDialogState extends State<PostTextDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('내용 수정'),
+    content: TextField(
+      controller: _controller,
+      autofocus: true,
+      minLines: 3,
+      maxLines: 6,
+      maxLength: 300, // 올릴 때와 같은 제한
+      onChanged: (_) => setState(() {}),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('취소'),
+      ),
+      TextButton(
+        onPressed: _controller.text.trim().isEmpty
+            ? null
+            : () => Navigator.pop(context, _controller.text.trim()),
+        child: const Text('저장'),
+      ),
+    ],
   );
 }

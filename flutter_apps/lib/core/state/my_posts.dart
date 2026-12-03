@@ -16,6 +16,7 @@ class MyPost {
     required this.crew,
     this.time = '방금 전',
     this.crewId,
+    this.crewName,
   });
 
   /// 내 글은 음수(서버 번호의 반대 부호), 남의 서버 글은 1000 + 서버 번호,
@@ -25,6 +26,12 @@ class MyPost {
 
   /// 올릴 때 속해 있던 크루(서버 글만). 크루 피드는 내 크루의 인증 글만 보여 준다.
   final int? crewId;
+
+  /// 크루 인증 글이면 그 크루 이름(서버 글만).
+  final String? crewName;
+
+  /// 상세 화면의 시간 줄. 크루 인증 글이면 어느 크루의 인증인지 붙인다.
+  String get timeLabel => crewName == null ? time : '$time · $crewName 인증';
   final String caption;
   final String meal;
   final String visibility; // 공개 / 비공개 / 크루만 공개
@@ -38,6 +45,7 @@ class MyPost {
     crew: crew ?? this.crew,
     time: time,
     crewId: crewId,
+    crewName: crewName,
   );
 }
 
@@ -99,6 +107,7 @@ MyPost _fromServer(ServerPost r) {
     crew: r.crew,
     time: _timeLabel(r.createdAt),
     crewId: r.crewId,
+    crewName: r.crewName,
   );
 }
 

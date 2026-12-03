@@ -71,7 +71,7 @@ class CrewPostCard extends StatelessWidget {
           AppMenu<String>(
             tooltip: '게시물 메뉴',
             width: 164,
-            items: postMenuItems(mine: postId < 0),
+            items: postMenuItems(mine: postId < 0, postId: postId),
             onSelected: (action) =>
                 handlePostMenu(context, action: action, postId: postId),
             child: const Padding(
