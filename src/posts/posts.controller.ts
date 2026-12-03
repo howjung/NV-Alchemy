@@ -1,4 +1,9 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import {
+  BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put,
+  StreamableFile, UploadedFile, UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { imageMime } from '../ai/image-mime';
 import { UserId } from '../auth/user-id.decorator';
 import { CreateCommentDto, CreatePostDto, UpdatePostDto } from './dto/post.dto';
 import { PostsService } from './posts.service';
@@ -20,6 +25,25 @@ export class PostsController {
   @Patch(':id')
   update(@UserId() userId: number, @Param('id', ParseIntPipe) id: number, @Body() dto: UpdatePostDto) {
     return this.posts.update(userId, id, dto);
+  }
+
+  // 사진 올리기(내 글만). multipart의 image 칸, 10MB를 넘으면 multer가 413으로 거절
+  @Put(':id/photo')
+  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  setPhoto(
+    @UserId() userId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile() image?: { buffer: Buffer },
+  ) {
+    if (!image) throw new BadRequestException('사진을 올려 주세요.');
+    if (!imageMime(image.buffer)) throw new BadRequestException('JPG 또는 PNG 사진만 올릴 수 있어요.');
+    return this.posts.setPhoto(userId, id, image.buffer);
+  }
+
+  @Get(':id/photo')
+  async photo(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
+    const photo = await this.posts.getPhoto(userId, id);
+    return new StreamableFile(photo, { type: imageMime(photo) ?? 'image/jpeg' });
   }
 
   @Delete(':id')

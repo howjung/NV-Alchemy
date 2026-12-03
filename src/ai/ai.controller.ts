@@ -2,6 +2,7 @@ import { BadRequestException, Controller, Get, Post, Query, UploadedFile, UseInt
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UserId } from '../auth/user-id.decorator';
 import { AiService } from './ai.service';
+import { imageMime } from './image-mime';
 import { TipQueryDto } from './dto/tip-query.dto';
 
 @Controller('ai')
@@ -18,13 +19,7 @@ export class AiController {
   @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 10 * 1024 * 1024 } }))
   food(@UploadedFile() image?: { buffer: Buffer }) {
     if (!image) throw new BadRequestException('사진을 올려 주세요.');
-    // 올린 쪽이 보낸 Content-Type은 믿지 않고, 파일 앞부분의 형식 표식으로 JPG/PNG를 가린다
-    const head = image.buffer.subarray(0, 4);
-    const mime = head.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
-      ? 'image/jpeg'
-      : head.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
-        ? 'image/png'
-        : null;
+    const mime = imageMime(image.buffer);
     if (!mime) throw new BadRequestException('JPG 또는 PNG 사진만 올릴 수 있어요.');
     return this.ai.analyzeFood(image.buffer, mime);
   }

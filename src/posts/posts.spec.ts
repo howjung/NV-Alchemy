@@ -59,4 +59,9 @@ describe('게시물', () => {
     await expect(service.addComment(2, 10, { text: '   ' })).rejects.toThrow(BadRequestException);
     expect(comments.save).not.toHaveBeenCalled();
   });
+
+  it('남의 글에는 사진을 올릴 수 없고, 비공개 글의 사진은 남이 볼 수 없다', async () => {
+    await expect(service.setPhoto(2, 10, Buffer.from([1]))).rejects.toThrow(NotFoundException);
+    await expect(service.getPhoto(2, 11)).rejects.toThrow(NotFoundException);
+  });
 });

@@ -60,6 +60,23 @@ export class PostsService {
     return this.posts.findOneByOrFail({ id });
   }
 
+  async setPhoto(userId: number, id: number, photo: Buffer) {
+    const { affected } = await this.posts.update({ id, userId }, { photo, hasPhoto: true });
+    if (!affected) throw new NotFoundException('게시물을 찾을 수 없어요.');
+    return {};
+  }
+
+  async getPhoto(userId: number, id: number) {
+    await this.findVisible(userId, id);
+    const post = await this.posts
+      .createQueryBuilder('post')
+      .addSelect('post.photo')
+      .where('post.id = :id', { id })
+      .getOne();
+    if (!post?.photo) throw new NotFoundException('사진이 없어요.');
+    return post.photo;
+  }
+
   async remove(userId: number, id: number) {
     const post = await this.posts.findOneBy({ id, userId });
     if (!post) throw new NotFoundException('게시물을 찾을 수 없어요.');
