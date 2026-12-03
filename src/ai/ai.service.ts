@@ -7,7 +7,7 @@ import { todayKst } from '../streak/streak';
 import { TipQueryDto } from './dto/tip-query.dto';
 import { Nutrients, pickTip, Tip } from './tip';
 
-const MODEL = 'gemini-3.8-flash';
+const MODEL = 'gemini-3.1-flash-lite';
 const URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
 @Injectable()
