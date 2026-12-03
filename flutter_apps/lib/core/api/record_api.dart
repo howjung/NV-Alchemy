@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../features/home/presentation/home_meal_sheet.dart';
 import '../state/body_metrics.dart';
 import 'auth_api.dart';
@@ -116,6 +118,39 @@ Future<List<Notice>> fetchNotices() async => [
 
 /// 홈 AI 한마디. 숫자(title)는 서버가 계산하고, 제안(body)은 Gemini가 쓴다.
 typedef AiTip = ({String title, String body});
+
+typedef Points = ({
+  int balance,
+  List<({String date, int amount, String reason})> history,
+});
+
+/// 홈 칩·프로필·포인트 내역이 같이 보는 잔액. 로그인 전이거나 아직 못 받았으면 null.
+final pointsNotifier = ValueNotifier<Points?>(null);
+
+Future<void> refreshPoints() async {
+  final data = await send('GET', '/points');
+  pointsNotifier.value = (
+    balance: data['balance'] as int,
+    history: [
+      for (final row in data['history'] as List)
+        (
+          date: row['date'] as String,
+          amount: row['amount'] as int,
+          reason: row['reason'] as String,
+        ),
+    ],
+  );
+}
+
+/// 포인트 칩 글자. 로그인 전은 Figma 예시값.
+String pointsLabel(Points? points) => !signedIn
+    ? '2,500P'
+    : points == null
+    ? '-P'
+    : '${thousands(points.balance)}P';
+
+String thousands(int v) =>
+    v.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
 
 /// 하루 목표는 프로필 값(활동량 등)으로 앱에서 계산해 보낸다.
 Future<AiTip> fetchTip() async {

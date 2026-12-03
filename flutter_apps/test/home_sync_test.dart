@@ -51,6 +51,20 @@ class _FakeServer {
       return _json({'email': 'a@b.com', 'nickname': '테스터'});
     }
     if (path == '/streak') body = streak;
+    // 서버처럼 기록한 날 수 × 5P
+    if (path == '/points') {
+      body = {
+        'balance': meals.isEmpty ? 0 : 5,
+        'history': [
+          if (meals.isNotEmpty)
+            {
+              'date': meals.first['recordedDate'],
+              'amount': 5,
+              'reason': '식단 기록',
+            },
+        ],
+      };
+    }
     if (path == '/ai/tip') {
       tipQuery = request.url.queryParameters;
       body = {
@@ -202,6 +216,8 @@ void main() {
     expect(find.text('단백질이 70g 부족해요'), findsOneWidget);
     expect(server.tipQuery?.keys, containsAll(['calories', 'protein']));
     expect(find.text('1 / 4끼'), findsOneWidget);
+    // 하루 첫 식단에 5P가 쌓이고 홈 칩에 바로 보인다.
+    expect(find.text('5P'), findsOneWidget);
   });
 
   testWidgets('popup is not repeated while the streak stays broken', (

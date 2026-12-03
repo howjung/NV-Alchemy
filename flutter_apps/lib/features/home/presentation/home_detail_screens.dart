@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../core/api/auth_api.dart';
+import '../../../core/api/record_api.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/app_overlays.dart';
 import '../../../core/widgets/antifreeze_widgets.dart';
 import '../../../core/widgets/app_screen_frame.dart';
 
@@ -76,11 +79,14 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   late bool _unread = widget.unread;
+  // 남은 알림의 번호(_alerts 위치). 왼쪽으로 밀면 빠진다.
+  // shortcut: 예시 알림이라 화면을 다시 열면 돌아온다. 알림 API를 붙일 때 서버에서 삭제
+  final _shown = [for (var i = 0; i < _alerts.length; i++) i];
 
   @override
   Widget build(BuildContext context) => _DetailPage(
     title: '알림',
-    action: widget.empty
+    action: widget.empty || _shown.isEmpty
         ? null
         : TextButton(
             onPressed: _unread
@@ -91,7 +97,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 : null,
             child: const Text('모두 읽음'),
           ),
-    children: widget.empty
+    children: widget.empty || _shown.isEmpty
         ? [
             const SizedBox(height: 155),
             Center(
@@ -107,58 +113,78 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             const Center(child: Text('식단을 기록하면 여기에서 알려 드려요.', style: _detail)),
           ]
         : [
-            for (var i = 0; i < _alerts.length; i++) ...[
-              if (i == 0 || _alerts[i].$1 != _alerts[i - 1].$1)
+            for (final (n, i) in _shown.indexed) ...[
+              if (n == 0 || _alerts[i].$1 != _alerts[_shown[n - 1]].$1)
                 Padding(
-                  padding: EdgeInsets.only(top: i == 0 ? 8 : 22, bottom: 8),
+                  padding: EdgeInsets.only(top: n == 0 ? 8 : 22, bottom: 8),
                   child: Text(
                     _alerts[i].$1,
                     style: _detail.copyWith(fontWeight: FontWeight.bold),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 15),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SvgPicture.asset(
-                      'assets/images/home_alert_$i.svg',
-                      width: 44,
-                      height: 44,
+              Dismissible(
+                key: ValueKey(i),
+                direction: DismissDirection.endToStart,
+                background: Container(
+                  alignment: Alignment.centerRight,
+                  padding: const EdgeInsets.only(right: 20),
+                  color: const Color(0xFFE5484D),
+                  child: const Text(
+                    '삭제',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                  ),
+                ),
+                onDismissed: (_) {
+                  setState(() => _shown.remove(i));
+                  showAppToast(context, '알림을 삭제했어요');
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SvgPicture.asset(
+                        'assets/images/home_alert_$i.svg',
+                        width: 44,
+                        height: 44,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _alerts[i].$2,
+                              style: _title.copyWith(fontSize: 14),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(_alerts[i].$3, style: _detail),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            _alerts[i].$2,
-                            style: _title.copyWith(fontSize: 14),
+                            _alerts[i].$4,
+                            style: _detail.copyWith(fontSize: 11),
                           ),
-                          const SizedBox(height: 5),
-                          Text(_alerts[i].$3, style: _detail),
+                          if (_unread && i < 2) ...[
+                            const SizedBox(height: 8),
+                            const Icon(
+                              Icons.circle,
+                              size: 9,
+                              color: Color(0xFF49B3C5),
+                            ),
+                          ],
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          _alerts[i].$4,
-                          style: _detail.copyWith(fontSize: 11),
-                        ),
-                        if (_unread && i < 2) ...[
-                          const SizedBox(height: 8),
-                          const Icon(
-                            Icons.circle,
-                            size: 9,
-                            color: Color(0xFF49B3C5),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               const Divider(height: 1, color: AppTheme.border),
@@ -171,96 +197,133 @@ class PointsHistoryScreen extends StatelessWidget {
   const PointsHistoryScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => _DetailPage(
-    title: '포인트',
-    children: [
-      Container(
-        padding: const EdgeInsets.all(20),
-        constraints: const BoxConstraints(minHeight: 128),
-        decoration: BoxDecoration(
-          color: AppTheme.primary,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '내 포인트',
-                    style: TextStyle(color: Color(0xFFBADDD8), fontSize: 13),
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    '2,500P',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 36,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: pointsNotifier,
+    builder: (context, points, _) => _build(points),
+  );
+
+  Widget _build(Points? points) {
+    final now = DateTime.now();
+    final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+    // (내용, 날짜, 포인트). 로그인 전은 Figma 예시 내역.
+    final rows = signedIn
+        ? [
+            for (final row in points?.history ?? const [])
+              (
+                row.reason,
+                '${int.parse(row.date.substring(5, 7))}월 '
+                    '${int.parse(row.date.substring(8))}일',
+                row.amount,
               ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFF214B41),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: const Text(
-                '이번 달 +120P',
-                style: TextStyle(
-                  color: Color(0xFFC5E6EA),
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(height: 26),
-      const Text('내역', style: _title),
-      const SizedBox(height: 13),
-      for (final (day, spent) in [
-        (21, false),
-        (20, false),
-        (19, true),
-        (19, false),
-        (18, false),
-        (17, false),
-        (16, false),
-      ]) ...[
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 13),
+          ]
+        : [
+            for (final (day, spent) in [
+              (21, false),
+              (20, false),
+              (19, true),
+              (19, false),
+              (18, false),
+              (17, false),
+              (16, false),
+            ])
+              (spent ? '쇼핑 결제에 사용' : '식단 기록', '10월 $day일', spent ? -500 : 5),
+          ];
+    final monthly = signedIn
+        ? (points?.history ?? const [])
+              .where((row) => row.date.startsWith(month) && row.amount > 0)
+              .fold(0, (sum, row) => sum + row.amount)
+        : 120;
+    return _DetailPage(
+      title: '포인트',
+      children: [
+        Container(
+          padding: const EdgeInsets.all(20),
+          constraints: const BoxConstraints(minHeight: 128),
+          decoration: BoxDecoration(
+            color: AppTheme.primary,
+            borderRadius: BorderRadius.circular(20),
+          ),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(spent ? '쇼핑 결제에 사용' : '식단 기록', style: _title),
-                    const SizedBox(height: 3),
-                    Text('10월 $day일', style: _detail),
+                    const Text(
+                      '내 포인트',
+                      style: TextStyle(color: Color(0xFFBADDD8), fontSize: 13),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      pointsLabel(points),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 36,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              Text(
-                spent ? '-500P' : '+5P',
-                style: _title.copyWith(
-                  color: spent ? AppTheme.muted : AppTheme.primary,
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF214B41),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '이번 달 +${thousands(monthly)}P',
+                  style: const TextStyle(
+                    color: Color(0xFFC5E6EA),
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
           ),
         ),
-        const Divider(height: 1, color: AppTheme.border),
+        const SizedBox(height: 26),
+        const Text('내역', style: _title),
+        const SizedBox(height: 13),
+        if (rows.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Text('식단을 기록하면 하루 한 번 5P가 쌓여요', style: _detail),
+          ),
+        for (final (reason, date, amount) in rows) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(reason, style: _title),
+                      const SizedBox(height: 3),
+                      Text(date, style: _detail),
+                    ],
+                  ),
+                ),
+                Text(
+                  '${amount > 0 ? '+' : ''}${thousands(amount)}P',
+                  style: _title.copyWith(
+                    color: amount < 0 ? AppTheme.muted : AppTheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: AppTheme.border),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
 
 class _DetailPage extends StatelessWidget {

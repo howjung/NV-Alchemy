@@ -207,11 +207,14 @@ class _ProfileTabState extends State<ProfileTab> {
             ]),
             const SizedBox(height: 16),
             _menu([
-              _row(
-                '포인트',
-                () => Navigator.pushNamed(context, AppRoutes.points),
-                icon: Icons.account_balance_wallet_outlined,
-                value: '2,500P',
+              ValueListenableBuilder(
+                valueListenable: pointsNotifier,
+                builder: (context, points, _) => _row(
+                  '포인트',
+                  () => Navigator.pushNamed(context, AppRoutes.points),
+                  icon: Icons.account_balance_wallet_outlined,
+                  value: pointsLabel(points),
+                ),
               ),
               ValueListenableBuilder<List<MyPost>>(
                 valueListenable: myPosts,

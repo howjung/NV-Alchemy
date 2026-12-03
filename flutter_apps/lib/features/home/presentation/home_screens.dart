@@ -86,6 +86,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    pointsNotifier.value = null; // 다른 계정의 잔액이 남지 않게
     if (_online) _load();
   }
 
@@ -113,6 +114,7 @@ class _MainShellState extends State<MainShell> {
         _loaded = true;
       });
       _refreshTip();
+      _refreshPoints();
       await _announceFrozen(streak);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -126,6 +128,13 @@ class _MainShellState extends State<MainShell> {
   }
 
   AiTip? _tip;
+
+  /// 포인트는 없어도 화면을 쓸 수 있어서, 실패하면 칩에 '-P'를 둔다.
+  Future<void> _refreshPoints() async {
+    try {
+      await refreshPoints();
+    } catch (_) {}
+  }
 
   /// AI 한마디는 없어도 화면을 쓸 수 있어서, 실패하면 이전 문구를 그대로 둔다.
   Future<void> _refreshTip() async {
@@ -177,6 +186,7 @@ class _MainShellState extends State<MainShell> {
       if (!mounted) return null;
       setState(() => _streak = streak);
       _refreshTip();
+      _refreshPoints();
       await _announceFrozen(streak);
     } catch (_) {} // 저장은 됐다. 연속 기록은 다음에 불러올 때 맞춰진다.
     return null;
@@ -622,7 +632,11 @@ class _HomeHeroState extends State<_HomeHero> {
                 InkWell(
                   borderRadius: BorderRadius.circular(18),
                   onTap: () => Navigator.pushNamed(context, AppRoutes.points),
-                  child: const _HeaderPill(label: '2,500P'),
+                  child: ValueListenableBuilder(
+                    valueListenable: pointsNotifier,
+                    builder: (_, points, _) =>
+                        _HeaderPill(label: pointsLabel(points)),
+                  ),
                 ),
                 IconButton(
                   tooltip: '알림',
