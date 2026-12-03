@@ -7,6 +7,9 @@ import '../../../core/state/my_posts.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'post_moderation.dart';
+import 'user_avatar.dart';
+import 'user_profile_screen.dart';
+import '../../../core/state/avatars.dart';
 import 'post_photo.dart';
 
 // Figma에 없는 상태(채워진 하트, 보낸 뒤 불꽃 버튼, 댓글 시트)에 쓰는 임시 색.
@@ -279,23 +282,46 @@ class PostDetailScreen extends StatelessWidget {
               const SizedBox(height: 3),
               Padding(
                 padding: const EdgeInsets.only(left: 2),
-                child: Row(
-                  children: [
-                    const CircleAvatar(
-                      radius: 24,
-                      backgroundColor: AppTheme.border,
-                      child: Icon(Icons.person, color: Colors.white, size: 35),
-                    ),
-                    const SizedBox(width: 14),
-                    Text(
+                // 서버 글이면 글쓴이 사진을 보여 주고, 누르면 그 사람 프로필로 간다
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: switch (postAuthorIds[postId ?? photoIndex]) {
+                    final int id => () => openUserProfile(
+                      context,
+                      id,
                       authorOf(postId ?? photoIndex),
-                      style: const TextStyle(
-                        color: AppTheme.primary,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                      ),
                     ),
-                  ],
+                    null => null,
+                  },
+                  child: Row(
+                    children: [
+                      switch (postAuthorIds[postId ?? photoIndex]) {
+                        final int id => UserAvatar(
+                          label: initialOf(authorOf(postId ?? photoIndex)),
+                          userId: id,
+                          radius: 24,
+                        ),
+                        null => const CircleAvatar(
+                          radius: 24,
+                          backgroundColor: AppTheme.border,
+                          child: Icon(
+                            Icons.person,
+                            color: Colors.white,
+                            size: 35,
+                          ),
+                        ),
+                      },
+                      const SizedBox(width: 14),
+                      Text(
+                        authorOf(postId ?? photoIndex),
+                        style: const TextStyle(
+                          color: AppTheme.primary,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 24),

@@ -6,6 +6,7 @@ import '../../../core/api/auth_api.dart';
 import '../../../core/api/crew_api.dart';
 import '../../../core/api/record_api.dart' show refreshPoints;
 import '../../../core/navigation/app_routes.dart';
+import '../../../core/state/avatars.dart';
 import '../../../core/state/moderation.dart';
 import '../../../core/state/my_posts.dart';
 import '../../../core/theme/app_theme.dart';
@@ -13,6 +14,8 @@ import '../../../core/widgets/app_overlays.dart';
 import 'crew_post_card.dart';
 import 'post_detail_screen.dart';
 import 'post_photo.dart';
+import 'user_avatar.dart';
+import 'user_profile_screen.dart';
 
 const _ink = AppTheme.primary;
 const _muted = AppTheme.muted;
@@ -665,7 +668,12 @@ class _SocialTabState extends State<SocialTab> {
               onTap: () => _crewAction('members'),
               child: Column(
                 children: [
-                  _avatar(26, highlighted: _certified(i)),
+                  _avatar(
+                    26,
+                    highlighted: _certified(i),
+                    name: signedIn ? _memberNames[i] : null,
+                    userId: signedIn ? _serverMembers[i].userId : null,
+                  ),
                   const SizedBox(height: 5),
                   Text(
                     _memberNames[i],
@@ -695,6 +703,7 @@ class _SocialTabState extends State<SocialTab> {
           meta: '${post.meal} · ${post.time} · ${post.visibility}',
           caption: post.caption,
           time: post.time,
+          userId: postAuthorIds[post.id],
           store: _postStore,
           onOpen: () => _openPost(
             post.id.abs() % 15,
@@ -1502,7 +1511,12 @@ Widget _field(
   ),
 );
 
-Widget _avatar(double radius, {bool highlighted = false}) => Container(
+Widget _avatar(
+  double radius, {
+  bool highlighted = false,
+  String? name,
+  int? userId,
+}) => Container(
   padding: const EdgeInsets.all(2),
   decoration: BoxDecoration(
     shape: BoxShape.circle,
@@ -1511,11 +1525,13 @@ Widget _avatar(double radius, {bool highlighted = false}) => Container(
       width: 2,
     ),
   ),
-  child: CircleAvatar(
-    radius: radius,
-    backgroundColor: AppTheme.border,
-    child: Icon(Icons.person, color: Colors.white, size: radius * 1.45),
-  ),
+  child: name == null
+      ? CircleAvatar(
+          radius: radius,
+          backgroundColor: AppTheme.border,
+          child: Icon(Icons.person, color: Colors.white, size: radius * 1.45),
+        )
+      : UserAvatar(label: initialOf(name), userId: userId, radius: radius),
 );
 
 /// 서버에서 불러오는 동안은 돌아가는 표시, 실패하면 다시 시도 버튼.
@@ -1596,8 +1612,10 @@ class _ApplicantsPageState extends State<CrewApplicantsPage> {
               for (final row in _rows!)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: _avatar(18),
+                  leading: _avatar(18, name: row.nickname, userId: row.userId),
                   title: Text(row.nickname),
+                  onTap: () =>
+                      openUserProfile(context, row.userId, row.nickname),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1687,8 +1705,14 @@ class _MembersPageState extends State<_MembersPage> {
               for (final member in _rows!)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: _avatar(18),
+                  leading: _avatar(
+                    18,
+                    name: member.nickname,
+                    userId: member.userId,
+                  ),
                   title: Text(member.mine ? '나' : member.nickname),
+                  onTap: () =>
+                      openUserProfile(context, member.userId, member.nickname),
                   subtitle: member.role == 'LEADER' ? const Text('크루장') : null,
                   trailing: widget.leader && member.role != 'LEADER'
                       ? ActionChip(

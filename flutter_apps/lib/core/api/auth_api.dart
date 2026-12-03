@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../state/avatars.dart';
 import '../state/input_rules.dart';
 import '../state/user_data.dart';
 
@@ -108,6 +109,8 @@ Future<void> _saveToken(dynamic response) async {
 /// 서버의 내 정보를 앱에서 쓰는 형식으로 옮긴다. 서버에 없는 값은 그대로 둔다.
 Future<void> _applyUser(Map<String, dynamic> user) async {
   final birth = DateTime.tryParse(user['birthDate'] as String? ?? '');
+  myUserId = user['id'] as int?;
+  if (user['hasPhoto'] == true && myUserId != null) photoUsers.add(myUserId!);
   userProfile['email'] = user['email'] as String;
   userProfile['name'] = user['nickname'] as String;
   if (user['gender'] case final String gender) {
@@ -161,6 +164,7 @@ Future<void> signUp(
 
 Future<void> logout() async {
   _signedUp = null;
+  resetAvatars();
   signedIn = false;
   final prefs = await SharedPreferences.getInstance();
   await prefs.remove(tokenKey);

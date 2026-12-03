@@ -206,7 +206,9 @@ Future<void> deleteNotification(int id) async =>
 /// 서버의 피드 게시물 하나(공개 글 + 내 글).
 typedef ServerPost = ({
   int id,
+  int userId, // 글쓴이 서버 번호
   String author,
+  bool authorHasPhoto,
   bool mine,
   String caption,
   String meal,
@@ -227,7 +229,9 @@ Future<List<ServerPost>> fetchPosts([String path = '/posts']) async => [
   for (final row in await send('GET', path) as List)
     (
       id: row['id'] as int,
+      userId: row['userId'] as int,
       author: row['author'] as String,
+      authorHasPhoto: row['authorHasPhoto'] as bool? ?? false,
       mine: row['mine'] as bool,
       caption: row['caption'] as String,
       meal: row['meal'] as String,
@@ -260,6 +264,31 @@ Future<int> createPostRecord({
 }
 
 /// 사진은 글을 만든 뒤 따로 올린다(서버가 10MB까지 받는다).
+typedef UserProfileInfo = ({
+  int id,
+  String nickname,
+  bool hasPhoto,
+  String? crewName,
+});
+
+/// 다른 사람의 공개 프로필(닉네임·사진 여부·소속 크루).
+Future<UserProfileInfo> fetchUserProfile(int id) async {
+  final row = await send('GET', '/users/$id');
+  return (
+    id: row['id'] as int,
+    nickname: row['nickname'] as String,
+    hasPhoto: row['hasPhoto'] as bool? ?? false,
+    crewName: row['crewName'] as String?,
+  );
+}
+
+Future<void> uploadProfilePhoto(Uint8List bytes) async => send(
+  'PUT',
+  '/users/me/photo',
+  null,
+  http.MultipartFile.fromBytes('image', bytes, filename: 'photo.jpg'),
+);
+
 Future<void> uploadPostPhoto(int id, Uint8List bytes) async => send(
   'PUT',
   '/posts/$id/photo',

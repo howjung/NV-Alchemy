@@ -61,7 +61,22 @@ class _FakeServer {
     if (down) return _json({'message': '서버 점검 중이에요'}, 503);
     if (path == '/auth/login') return _json({'accessToken': 't'}, 201);
     if (path == '/users/me') {
-      return _json({'email': 'a@b.com', 'nickname': '테스터'});
+      return _json({'id': 1, 'email': 'a@b.com', 'nickname': '테스터'});
+    }
+    if (RegExp(r'^/users/\d+$').hasMatch(path)) {
+      body = {
+        'id': int.parse(path.split('/').last),
+        'nickname': '다른사람',
+        'hasPhoto': false,
+        'crewName': '러닝',
+      };
+    }
+    if (RegExp(r'^/posts/users/\d+$').hasMatch(path)) {
+      final id = int.parse(path.split('/').last);
+      body = [
+        for (final p in posts)
+          if (p['userId'] == id) p,
+      ];
     }
     if (path == '/streak') body = streak;
     // 서버처럼 기록한 날 수 × 5P
@@ -415,6 +430,7 @@ void main() {
   group('social posts', () {
     Map<String, Object?> post(int id, String author, {required bool mine}) => {
       'id': id,
+      'userId': mine ? 1 : 100 + id,
       'author': author,
       'mine': mine,
       'caption': '$author의 점심',
@@ -757,6 +773,42 @@ void main() {
         containsAllInOrder(['POST /posts', 'PUT /posts/10/photo']),
       );
       semantics.dispose();
+    });
+
+    testWidgets('tapping the author opens their profile with their posts', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await openSocial(tester, [post(2, '다른사람', mine: false)]);
+
+      await tester.tap(tiles().first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('다른사람').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('러닝 크루'), findsOneWidget);
+      expect(find.text('게시물 1'), findsOneWidget);
+      expect(tiles(), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('the camera badge uploads a profile photo', (tester) async {
+      final server = await openSocial(tester, []);
+      pickPostPhoto = (_) async => base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      );
+      await tester.tap(find.text('프로필'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('테스터').first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.photo_camera));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('앨범에서 고르기'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('PUT /users/me/photo'));
+      expect(find.text('프로필 사진을 바꿨어요'), findsOneWidget);
     });
 
     testWidgets('uploading a post saves it on the server', (tester) async {

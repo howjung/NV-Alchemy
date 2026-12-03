@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../features/social/presentation/post_detail_screen.dart';
 import '../api/auth_api.dart';
 import '../api/record_api.dart';
+import 'avatars.dart';
 import 'moderation.dart';
 
 /// 게시물 하나. 소셜 탭과 프로필의 게시물 관리가 함께 쓴다.
@@ -87,12 +88,14 @@ String _timeLabel(DateTime at) {
 /// 내 크루의 인증 글(내 글 + 크루원 글). 전체 피드는 최근 100개만이라 크루 글이 밀려나서 따로 받는다.
 final crewPosts = ValueNotifier<List<MyPost>>([]);
 
-// 서버 글 하나를 앱 글로 옮기고, 작성자·사진·좋아요 상태를 기억한다.
-MyPost _fromServer(ServerPost r) {
+/// 서버 글 하나를 앱 글로 옮기고, 작성자·사진·좋아요 상태를 기억한다.
+MyPost postFromServer(ServerPost r) {
   final id = r.mine ? -r.id : otherBase + r.id;
   // shortcut: 지워진 글의 번호가 남아도 사진을 받을 때만 쓰여서 무해
   if (r.hasPhoto) photoPosts.add(id);
   if (!r.mine) serverAuthors[id] = r.author;
+  postAuthorIds[id] = r.userId;
+  if (r.authorHasPhoto) photoUsers.add(r.userId);
   postStore.seed(
     id,
     likes: r.likes,
@@ -116,17 +119,17 @@ Future<void> loadPosts() async {
   final rows = await fetchPosts();
   myPosts.value = [
     for (final r in rows)
-      if (r.mine) _fromServer(r),
+      if (r.mine) postFromServer(r),
   ];
   otherPosts.value = [
     for (final r in rows)
-      if (!r.mine) _fromServer(r),
+      if (!r.mine) postFromServer(r),
   ];
 }
 
 Future<void> loadCrewPosts() async {
   final rows = await fetchPosts('/posts/crew');
-  crewPosts.value = [for (final r in rows) _fromServer(r)];
+  crewPosts.value = [for (final r in rows) postFromServer(r)];
 }
 
 /// 크루에 가입했는지(또는 크루장인지). "크루만 공개" 선택 가능 여부에 쓴다.

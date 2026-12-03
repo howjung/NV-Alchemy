@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/api/auth_api.dart';
@@ -12,6 +13,9 @@ import '../../../core/state/user_data.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../social/presentation/post_detail_screen.dart';
 import '../../social/presentation/post_moderation.dart';
+import '../../social/presentation/post_photo.dart';
+import '../../social/presentation/user_avatar.dart';
+import '../../../core/state/avatars.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'profile_text.dart';
 
@@ -338,14 +342,49 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
-  Widget _avatar(double radius) => CircleAvatar(
-    radius: radius,
-    backgroundColor: const Color(0xFFEAF1ED),
-    child: Text(
-      _name.characters.first,
-      style: _strong.copyWith(fontSize: radius * .72),
-    ),
-  );
+  Widget _avatar(double radius) =>
+      UserAvatar(label: initialOf(_name), userId: myUserId, radius: radius);
+
+  // 카메라 배지: 사진을 찍거나 골라 서버에 올리고, 올라간 뒤에 바꿔 보여 준다
+  Future<void> _changePhoto(BuildContext context) async {
+    final id = myUserId;
+    if (!signedIn || id == null) {
+      _toast(context, '로그인한 뒤 프로필 사진을 바꿀 수 있어요');
+      return;
+    }
+    final camera = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('사진 찍기'),
+              onTap: () => Navigator.pop(sheet, true),
+            ),
+            ListTile(
+              title: const Text('앨범에서 고르기'),
+              onTap: () => Navigator.pop(sheet, false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (camera == null) return;
+    try {
+      final bytes = await pickPostPhoto(camera);
+      if (bytes == null) return;
+      await uploadProfilePhoto(bytes);
+      avatarPhotos[id] = bytes;
+      photoUsers.add(id);
+      avatarVersion.value++;
+      if (context.mounted) _toast(context, '프로필 사진을 바꿨어요');
+    } on PlatformException {
+      if (context.mounted) _toast(context, '사진을 가져오지 못했어요. 접근 권한을 확인해 주세요');
+    } on ApiException catch (e) {
+      if (context.mounted) _toast(context, e.message);
+    }
+  }
 
   Widget _chart() {
     final weights = widget.weights;
@@ -768,7 +807,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   right: -4,
                   bottom: -4,
                   child: GestureDetector(
-                    onTap: () => _toast(context, '프로필 사진 변경은 준비 중이에요'),
+                    onTap: () => _changePhoto(context),
                     child: Container(
                       width: 28,
                       height: 28,

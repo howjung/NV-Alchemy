@@ -1,3 +1,4 @@
+import '../state/avatars.dart';
 import 'auth_api.dart';
 
 // 크루의 서버 요청.
@@ -22,7 +23,13 @@ typedef MyCrew = ({
   int weekReward, // 이번 주 받은 크루 리워드(최대 300P)
 });
 
-typedef CrewMember = ({int userId, String nickname, String role, bool mine});
+typedef CrewMember = ({
+  int userId,
+  String nickname,
+  String role,
+  bool mine,
+  bool hasPhoto,
+});
 
 typedef Applicant = ({int userId, String nickname});
 
@@ -96,15 +103,23 @@ Future<void> deleteCrewRecord() async => send('DELETE', '/crews/me');
 
 Future<void> leaveCrewRecord() async => send('DELETE', '/crews/me/membership');
 
-Future<List<CrewMember>> fetchMembers() async => [
-  for (final row in await send('GET', '/crews/me/members') as List)
-    (
-      userId: row['userId'] as int,
-      nickname: row['nickname'] as String,
-      role: row['role'] as String,
-      mine: row['mine'] as bool,
-    ),
-];
+Future<List<CrewMember>> fetchMembers() async {
+  final rows = [
+    for (final row in await send('GET', '/crews/me/members') as List)
+      (
+        userId: row['userId'] as int,
+        nickname: row['nickname'] as String,
+        role: row['role'] as String,
+        mine: row['mine'] as bool,
+        hasPhoto: row['hasPhoto'] as bool? ?? false,
+      ),
+  ];
+  photoUsers.addAll([
+    for (final m in rows)
+      if (m.hasPhoto) m.userId,
+  ]);
+  return rows;
+}
 
 Future<void> kickMember(int userId) async =>
     send('DELETE', '/crews/me/members/$userId');
