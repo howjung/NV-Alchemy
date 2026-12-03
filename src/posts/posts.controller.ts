@@ -22,6 +22,11 @@ export class PostsController {
     return this.posts.crewFeed(userId);
   }
 
+  @Get('users/:userId') // 한 사람의 게시물(프로필 화면). ':id' 경로보다 먼저 선언한다
+  byUser(@UserId() userId: number, @Param('userId', ParseIntPipe) authorId: number) {
+    return this.posts.byUser(userId, authorId);
+  }
+
   @Post()
   create(@UserId() userId: number, @Body() dto: CreatePostDto) {
     return this.posts.create(userId, dto);

@@ -52,6 +52,16 @@ export class PostsService {
     return this.withCounts(userId, posts);
   }
 
+  // 한 사람의 게시물(그 사람 프로필 화면). 내가 볼 수 있는 글만
+  async byUser(userId: number, authorId: number) {
+    // "내 글" 조건은 내 프로필일 때만 남긴다. 그대로 덮어쓰면 남의 비공개 글까지 보이게 된다
+    const where = (await this.visible(userId))
+      .filter((w) => !('userId' in w) || w.userId === authorId)
+      .map((w) => ({ ...w, userId: authorId }));
+    const posts = await this.posts.find({ where, order: { id: 'DESC' }, take: 100 });
+    return this.withCounts(userId, posts);
+  }
+
   // 크루 피드: 내 크루의 인증 글. 크루원의 비공개 글은 빼고 내 글은 모두 보인다
   async crewFeed(userId: number) {
     const { crewId } = await this.users.findOneByOrFail({ id: userId });
@@ -83,6 +93,7 @@ export class PostsService {
       ...p,
       crewName: p.crewId === null ? null : (crewName.get(p.crewId) ?? null), // 크루 인증 글 표시용
       author: nickname.get(p.userId) ?? '알 수 없음',
+      authorHasPhoto: authors.find((u) => u.id === p.userId)?.hasPhoto ?? false,
       mine: p.userId === userId,
       likes: likes.filter((l) => l.postId === p.id).length,
       liked: likes.some((l) => l.postId === p.id && l.userId === userId),

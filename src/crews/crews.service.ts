@@ -157,7 +157,7 @@ export class CrewsService {
     if (!me.crewId) throw new NotFoundException('가입한 크루가 없어요.');
     const rows = await this.users.findBy({ crewId: me.crewId });
     return rows
-      .map((u) => ({ userId: u.id, nickname: u.nickname, role: u.role, mine: u.id === userId }))
+      .map((u) => ({ userId: u.id, nickname: u.nickname, role: u.role, mine: u.id === userId, hasPhoto: u.hasPhoto }))
       .sort((a, b) => Number(b.role === 'LEADER') - Number(a.role === 'LEADER'));
   }
 

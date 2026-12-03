@@ -79,4 +79,14 @@ describe('게시물', () => {
       expect.objectContaining({ userId: 1, body: '테스터님이 내 게시물에 불꽃을 보냈어요.' }),
     );
   });
+
+  it('남의 프로필에서는 그 사람의 공개 글만, 내 프로필에서는 비공개 글도 보인다', async () => {
+    const find = jest.fn(async (_: unknown) => []);
+    (posts as Record<string, unknown>).find = find;
+    await service.byUser(2, 1);
+    expect(JSON.stringify(find.mock.calls[0][0])).not.toContain('"userId":2');
+    expect(find.mock.calls[0][0]).toMatchObject({ where: [{ visibility: '공개', userId: 1 }] });
+    await service.byUser(1, 1);
+    expect(find.mock.calls[1][0]).toMatchObject({ where: [{ visibility: '공개', userId: 1 }, { userId: 1 }] });
+  });
 });

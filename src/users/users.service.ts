@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
+import { Crew } from '../crews/entities/crew.entity';
 import { dissolveCrew, leaveCrew } from '../crews/crew-ops';
 import { CrewApplication } from '../crews/entities/crew-application.entity';
 import { CrewReward } from '../crews/entities/crew-reward.entity';
@@ -47,6 +48,25 @@ export class UsersService {
     }
     await this.users.update(id, dto);
     return this.findMe(id);
+  }
+
+  async setPhoto(id: number, photo: Buffer) {
+    await this.users.update(id, { photo, hasPhoto: true });
+    return {};
+  }
+
+  // 다른 사람의 프로필: 공개해도 되는 것만(닉네임·사진 여부·소속 크루 이름)
+  async profile(id: number) {
+    const user = await this.users.findOneBy({ id });
+    if (!user) throw new NotFoundException('사용자를 찾을 수 없어요.');
+    const crew = user.crewId ? await this.dataSource.manager.findOneBy(Crew, { id: user.crewId }) : null;
+    return { id: user.id, nickname: user.nickname, hasPhoto: user.hasPhoto, crewName: crew?.name ?? null };
+  }
+
+  async photo(id: number) {
+    const user = await this.users.createQueryBuilder('user').addSelect('user.photo').where('user.id = :id', { id }).getOne();
+    if (!user?.photo) throw new NotFoundException('사진이 없어요.');
+    return user.photo;
   }
 
   // 회원 탈퇴: 본인의 계정과 기록을 한 번에 삭제한다(중간에 실패하면 전부 취소).

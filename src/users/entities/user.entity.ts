@@ -39,6 +39,14 @@ export class User {
   @Column({ type: 'int', default: 2000 })
   dailyCalorieGoal: number;
 
+  // 프로필 사진. 게시물 사진처럼 임시로 DB에 둔다(평소 조회에는 섞지 않는다)
+  // shortcut: DB 용량을 쓴다. 사용자가 늘면 파일 저장소로 옮기고 경로만 둔다
+  @Column({ type: 'bytea', nullable: true, select: false })
+  photo: Buffer | null;
+
+  @Column({ default: false })
+  hasPhoto: boolean;
+
   @CreateDateColumn()
   createdAt: Date;
 }
