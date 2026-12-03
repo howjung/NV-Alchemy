@@ -1288,7 +1288,7 @@ class _ProfileTabState extends State<ProfileTab> {
     );
     if (saved != true || !mounted) return;
     // 서버가 받는 항목(닉네임·성별·키·목표 체중)이 저장된 뒤에 화면에 반영한다.
-    // shortcut: 나이·활동량·목표 칼로리는 이 기기에만 저장. 서버에 항목이 생기면 함께 보낸다
+    // shortcut: 나이·활동량은 이 기기에만 저장(목표 칼로리는 아래에서 보낸다). 서버에 항목이 생기면 함께 보낸다
     if (signedIn) {
       if (context.mounted) _toast(context, '저장하는 중이에요');
       try {
@@ -1323,6 +1323,15 @@ class _ProfileTabState extends State<ProfileTab> {
       if (recalc) _calories = recommendedCalories.toString();
     });
     refresh(() {});
+    // 목표 칼로리는 권장값 재계산까지 끝난 값을 보낸다(다른 기기에서도 같은 목표)
+    final calories = int.tryParse(_calories);
+    if (signedIn && calories != null && calories > 0) {
+      try {
+        await updateProfile({'dailyCalorieGoal': calories});
+      } on ApiException catch (e) {
+        if (context.mounted) _toast(context, e.message);
+      }
+    }
   }
 
   Future<void> _editAddress(
@@ -1801,6 +1810,11 @@ class _ProfileTabState extends State<ProfileTab> {
           icon: Icons.chat_bubble_outline,
           subtitle: '평일 10:00~18:00 · 영업일 기준 1~2일 안에 답변해요',
           () {
+            // shortcut: 문의를 받을 서버가 없다. 문의 API가 생기면 아래 양식을 연결한다
+            if (signedIn) {
+              _toast(context, '1:1 문의는 준비 중이에요');
+              return;
+            }
             final form = GlobalKey<FormState>();
             Navigator.push<void>(
               context,

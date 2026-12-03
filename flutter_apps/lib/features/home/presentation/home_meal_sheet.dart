@@ -479,6 +479,15 @@ class _FoodSearchSheetState extends State<_FoodSearchSheet> {
               ],
             ),
             Expanded(child: _body(amount)),
+            // 공공데이터 출처 표시
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                '출처: 식품의약품안전처 식품영양성분 데이터베이스(K-FCDB)',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTheme.muted, fontSize: 12),
+              ),
+            ),
           ],
         ),
       ),

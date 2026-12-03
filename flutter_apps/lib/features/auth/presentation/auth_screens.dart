@@ -191,13 +191,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     if (kDebugMode)
                       Center(
                         child: TextButton(
-                          onPressed: () async {
-                            await logout(); // 이전 계정의 토큰을 남기지 않는다
-                            if (!context.mounted) return;
-                            Navigator.pushReplacementNamed(
-                              context,
-                              AppRoutes.home,
-                            );
+                          // 백엔드 개발용 admin 계정. 시연 전에 이 버튼째 지운다
+                          onPressed: () {
+                            _email.text = 'admin@admin.com';
+                            _password.text = 'admin1234';
+                            _login();
                           },
                           child: const Text('개발자 · 바로 홈으로'),
                         ),

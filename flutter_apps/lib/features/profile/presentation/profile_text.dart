@@ -111,6 +111,8 @@ const licenses = <String>[
   "기기 저장 · BSD 3-Clause License · Copyright The Flutter Authors",
   "# cupertino_icons",
   "아이콘 글꼴 · MIT License",
+  "# 식품영양성분 데이터베이스",
+  "Korean Food Composition Database system(K-FCDB) · 식품의약품안전처 · 음식 검색의 영양 정보",
   "# 아이콘과 캐릭터",
   "Antifreeze 자체 제작 · 별도 라이선스 없음",
 ];

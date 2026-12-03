@@ -78,10 +78,12 @@ void main() {
         'nickname': '테스터',
         'alertMeal': false,
         'alertCrew': true,
+        'dailyCalorieGoal': 1800,
       });
     });
     await login((email: 'a@b.com', password: 'abcd1234'));
     expect(userAlerts.take(2), [false, true]);
+    expect(userProfile['calories'], '1800');
   });
 
   test('password change sends current and new password', () async {

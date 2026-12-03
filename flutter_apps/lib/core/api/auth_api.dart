@@ -123,6 +123,10 @@ Future<void> _applyUser(Map<String, dynamic> user) async {
   if (user['targetWeight'] case final num goal) {
     userProfile['goal'] = numText(goal.toDouble());
   }
+  // 목표 칼로리를 한 번도 저장하지 않았으면 null이고, 그때는 기기 값(권장값)을 쓴다
+  if (user['dailyCalorieGoal'] case final int goal) {
+    userProfile['calories'] = '$goal';
+  }
   // 알림 설정 0: 식단 기록, 1: 크루 활동(서버가 알림함에서 거른다). 2: 배송은 아직 기기에만
   if (user['alertMeal'] case final bool on) userAlerts[0] = on;
   if (user['alertCrew'] case final bool on) userAlerts[1] = on;
