@@ -1,4 +1,4 @@
-const MILESTONES = [3, 7, 14, 30, 50, 100]; // 보상 단계(PRD 4.4)
+export const MILESTONES = [3, 7, 14, 30, 50, 100]; // 보상 단계(PRD 4.4)
 const DAY_MS = 86_400_000;
 
 // 서버 시계가 어느 나라 기준이든 "한국의 오늘"을 'YYYY-MM-DD'로 돌려준다

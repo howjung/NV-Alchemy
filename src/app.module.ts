@@ -13,6 +13,7 @@ import { MealsModule } from './meals/meals.module';
 import { StreakModule } from './streak/streak.module';
 import { AiModule } from './ai/ai.module';
 import { FoodsModule } from './foods/foods.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { FoodsModule } from './foods/foods.module';
     StreakModule,
     AiModule,
     FoodsModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   // 전역 문지기: @Public()이 없는 모든 API는 로그인이 필요하다
