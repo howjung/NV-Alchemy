@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart';
@@ -10,6 +11,18 @@ const _labels = ['음식명', '칼로리', '탄수화물', '단백질', '지방'
 const _units = ['', 'kcal', 'g', 'g', 'g'];
 
 typedef HomeMeal = ({String type, List<String> values});
+
+/// 사진을 찍거나 고른 뒤 서버에서 분석한 [이름, 칼로리, 탄수화물, 단백질, 지방]. 취소하면 null.
+/// 해상도와 화질을 낮춰 올려서 업로드가 가볍고 HEIC도 JPEG로 바뀐다. 테스트에서 바꿔 끼운다.
+@visibleForTesting
+Future<List<String>?> Function(bool camera) photoToMealValues = (camera) async {
+  final photo = await ImagePicker().pickImage(
+    source: camera ? ImageSource.camera : ImageSource.gallery,
+    maxWidth: 1280,
+    imageQuality: 85,
+  );
+  return photo == null ? null : analyzeFoodPhoto(photo.path);
+};
 
 class HomeMealSheet extends StatefulWidget {
   const HomeMealSheet({
@@ -63,9 +76,53 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
     ));
   }
 
-  // 사진 연동 전 임시 안내. 시트가 토스트를 가리므로 시트 안에 문구를 보여 준다.
-  bool _soon = false;
-  void _comingSoon() => setState(() => _soon = true);
+  // 사진 분석 상태. 시트가 토스트를 가리므로 결과 안내는 시트 안에 문구로 보여 준다.
+  bool _analyzing = false;
+  String? _note;
+
+  /// 사진을 찍거나 골라 분석하고 다섯 칸을 채운다. 수치는 추정치라 칸은 그대로 고칠 수 있다.
+  Future<void> _photo() async {
+    if (_analyzing) return;
+    final camera = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('사진 찍기'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+            ListTile(
+              title: const Text('앨범에서 고르기'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (camera == null || !mounted) return;
+    setState(() {
+      _analyzing = true;
+      _note = null;
+    });
+    try {
+      final values = await photoToMealValues(camera);
+      if (values == null || !mounted) return; // 사진 고르기를 취소함
+      setState(() {
+        for (var i = 0; i < _fields.length; i++) {
+          _fields[i].text = values[i];
+        }
+        _note = 'AI 추정치예요. 맞는지 확인하고 고쳐 주세요.';
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _note = e.message);
+    } on PlatformException {
+      if (mounted) setState(() => _note = '사진을 가져오지 못했어요. 접근 권한을 확인해 주세요.');
+    } finally {
+      if (mounted) setState(() => _analyzing = false);
+    }
+  }
 
   /// 음식 DB에서 고른 음식과 먹은 양으로 다섯 칸을 채운다. 칸은 그대로 고칠 수 있다.
   Future<void> _pickFood() async {
@@ -157,10 +214,10 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
         ),
         const SizedBox(height: 12),
         _MealSheetRow(
-          onTap: _comingSoon,
+          onTap: _photo,
           icon: Icons.photo_camera_outlined,
           title: '사진',
-          subtitle: '찍은 음식을 사진으로 남겨 두세요',
+          subtitle: _analyzing ? '분석하는 중이에요…' : '찍은 음식을 분석해 칸을 채워요',
         ),
         const SizedBox(height: 14),
         DecoratedBox(
@@ -215,12 +272,12 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
           icon: Icons.search,
           title: '음식 DB에서 찾기',
         ),
-        if (_soon)
-          const Padding(
-            padding: EdgeInsets.only(top: 10),
+        if (_note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
             child: Text(
-              '사진 분석은 준비 중이에요. 지금은 직접 입력하거나 음식 DB에서 찾아 주세요.',
-              style: TextStyle(color: AppTheme.muted, fontSize: 12),
+              _note!,
+              style: const TextStyle(color: AppTheme.muted, fontSize: 12),
             ),
           ),
       ],

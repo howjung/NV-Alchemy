@@ -42,14 +42,22 @@ Future<dynamic> send(
   String method,
   String path, [
   Map<String, Object?>? body,
+  http.MultipartFile? file,
 ]) async {
   final token = (await SharedPreferences.getInstance()).getString(tokenKey);
-  final request = http.Request(method, Uri.parse('$_baseUrl$path'));
-  if (token != null) request.headers['Authorization'] = 'Bearer $token';
-  if (body != null) {
-    request.headers['Content-Type'] = 'application/json';
-    request.body = jsonEncode(body);
+  final uri = Uri.parse('$_baseUrl$path');
+  final http.BaseRequest request;
+  if (file != null) {
+    request = http.MultipartRequest(method, uri)..files.add(file);
+  } else {
+    final json = http.Request(method, uri);
+    if (body != null) {
+      json.headers['Content-Type'] = 'application/json';
+      json.body = jsonEncode(body);
+    }
+    request = json;
   }
+  if (token != null) request.headers['Authorization'] = 'Bearer $token';
   final int status;
   final Object? data;
   try {

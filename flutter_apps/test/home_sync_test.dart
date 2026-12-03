@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:capstone/core/api/auth_api.dart';
 import 'package:capstone/core/api/record_api.dart';
@@ -259,6 +260,96 @@ void main() {
         field.controller!.text,
     ];
     expect(fields, containsAllInOrder(['김치찌개', '122', '6', '8', '8']));
+  });
+
+  group('photo analysis', () {
+    final original = photoToMealValues;
+    tearDown(() => photoToMealValues = original);
+
+    Future<void> openPhotoChoice(WidgetTester tester) async {
+      await _signIn(tester);
+      await _openHome(tester);
+      await tester.tap(find.text('기록하러 가기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('아침'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('사진'));
+      await tester.pumpAndSettle();
+    }
+
+    List<String> fields(WidgetTester tester) => [
+      for (final field in tester.widgetList<TextField>(find.byType(TextField)))
+        field.controller!.text,
+    ];
+
+    testWidgets('a photo fills the five fields as an estimate', (tester) async {
+      bool? asked;
+      photoToMealValues = (camera) async {
+        asked = camera;
+        return ['김치찌개', '350', '30', '15', '18'];
+      };
+      await openPhotoChoice(tester);
+      await tester.tap(find.text('앨범에서 고르기'));
+      await tester.pumpAndSettle();
+
+      expect(asked, false);
+      expect(
+        fields(tester),
+        containsAllInOrder(['김치찌개', '350', '30', '15', '18']),
+      );
+      expect(find.text('AI 추정치예요. 맞는지 확인하고 고쳐 주세요.'), findsOneWidget);
+    });
+
+    testWidgets('a failed analysis keeps the fields and says why', (
+      tester,
+    ) async {
+      photoToMealValues = (_) async =>
+          throw const ApiException('음식을 알아보지 못했어요. 직접 입력해 주세요.', 422);
+      await openPhotoChoice(tester);
+      await tester.tap(find.text('사진 찍기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('음식을 알아보지 못했어요. 직접 입력해 주세요.'), findsOneWidget);
+      expect(fields(tester).first, '');
+    });
+
+    test(
+      'analyzeFoodPhoto sends the file as multipart under name image',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('food');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final file = File('${dir.path}/food.jpg')..writeAsBytesSync([1, 2, 3]);
+        http.Request? sent;
+        apiClient = MockClient((request) async {
+          sent = request;
+          return http.Response(
+            jsonEncode({
+              'foodName': '김치찌개',
+              'calories': 350,
+              'carbs': 30,
+              'protein': 15,
+              'fat': 18,
+            }),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+
+        final values = await analyzeFoodPhoto(file.path);
+
+        expect(values, ['김치찌개', '350', '30', '15', '18']);
+        expect(sent!.method, 'POST');
+        expect(sent!.url.path, '/ai/food');
+        expect(
+          sent!.headers['content-type'],
+          startsWith('multipart/form-data'),
+        );
+        final body = latin1.decode(sent!.bodyBytes).toLowerCase();
+        expect(body, contains('name="image"'));
+        expect(body, contains('filename="food.jpg"'));
+        // 종류(JPG/PNG)는 서버가 파일 내용으로 판별하므로 Content-Type은 확인하지 않는다.
+      },
+    );
   });
 
   testWidgets('popup is not repeated while the streak stays broken', (

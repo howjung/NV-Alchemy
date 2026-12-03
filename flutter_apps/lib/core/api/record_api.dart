@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../../features/home/presentation/home_meal_sheet.dart';
 import '../state/body_metrics.dart';
@@ -141,6 +142,23 @@ Future<List<Food>> searchFoods(String query) async => [
       fat: (row['fat'] as num).toDouble(),
     ),
 ];
+
+/// 음식 사진을 서버가 분석한 [이름, 칼로리, 탄수화물, 단백질, 지방]. 수치는 추정치다.
+Future<List<String>> analyzeFoodPhoto(String path) async {
+  final row = await send(
+    'POST',
+    '/ai/food',
+    null,
+    await http.MultipartFile.fromPath('image', path), // 확장자로 image/jpeg 등을 정한다
+  );
+  return [
+    row['foodName'] as String,
+    _whole(row['calories']),
+    _whole(row['carbs']),
+    _whole(row['protein']),
+    _whole(row['fat']),
+  ];
+}
 
 /// 홈 AI 한마디. 숫자(title)는 서버가 계산하고, 제안(body)은 Gemini가 쓴다.
 typedef AiTip = ({String title, String body});
