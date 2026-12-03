@@ -116,6 +116,32 @@ Future<List<Notice>> fetchNotices() async => [
     ),
 ];
 
+/// 식약처 음식 DB의 음식 하나. 영양 값은 모두 100g(또는 100ml)당이다.
+typedef Food = ({
+  String name,
+  String unit,
+  double calories,
+  double carbs,
+  double protein,
+  double fat,
+});
+
+/// 이름에 [query]가 들어간 음식(서버가 최대 20개). 비우면 이름순 앞쪽을 준다.
+Future<List<Food>> searchFoods(String query) async => [
+  for (final row in await send(
+    'GET',
+    '/foods?q=${Uri.encodeQueryComponent(query)}',
+  ) as List)
+    (
+      name: row['name'] as String,
+      unit: row['unit'] as String,
+      calories: (row['calories'] as num).toDouble(),
+      carbs: (row['carbs'] as num).toDouble(),
+      protein: (row['protein'] as num).toDouble(),
+      fat: (row['fat'] as num).toDouble(),
+    ),
+];
+
 /// 홈 AI 한마디. 숫자(title)는 서버가 계산하고, 제안(body)은 Gemini가 쓴다.
 typedef AiTip = ({String title, String body});
 

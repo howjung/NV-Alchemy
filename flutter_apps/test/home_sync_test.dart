@@ -33,6 +33,7 @@ class _FakeServer {
   final meals = <Map<String, Object?>>[];
   var down = false;
   Map<String, String>? tipQuery;
+  String? foodQuery;
   Map<String, Object?> streak = {
     'days': 0,
     'recordedToday': false,
@@ -72,6 +73,19 @@ class _FakeServer {
         'body': '계란이나 두부를 더해 보세요',
         'source': 'rule',
       };
+    }
+    if (path == '/foods') {
+      foodQuery = request.url.queryParameters['q'];
+      body = [
+        {
+          'name': '김치찌개',
+          'unit': 'g',
+          'calories': 61,
+          'carbs': 2.98,
+          'protein': 3.77,
+          'fat': 3.75,
+        },
+      ];
     }
     if (path == '/meals' && request.method == 'GET') body = meals;
     if (path == '/meals' && request.method == 'POST') {
@@ -218,6 +232,33 @@ void main() {
     expect(find.text('1 / 4끼'), findsOneWidget);
     // 하루 첫 식단에 5P가 쌓이고 홈 칩에 바로 보인다.
     expect(find.text('5P'), findsOneWidget);
+  });
+
+  testWidgets('picking a food from the DB fills the meal fields', (
+    tester,
+  ) async {
+    final server = await _signIn(tester);
+    await _openHome(tester);
+    await tester.tap(find.text('기록하러 가기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('아침'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('음식 DB에서 찾기'));
+    await tester.pumpAndSettle();
+    expect(server.foodQuery, '');
+    // 먹은 양 200g이면 100g당 값의 두 배(61 -> 122)
+    await tester.enterText(find.widgetWithText(TextField, '100'), '200');
+    await tester.pump();
+    expect(find.textContaining('200g · 122kcal'), findsOneWidget);
+    await tester.tap(find.text('김치찌개'));
+    await tester.pumpAndSettle();
+
+    final fields = [
+      for (final field in tester.widgetList<TextField>(find.byType(TextField)))
+        field.controller!.text,
+    ];
+    expect(fields, containsAllInOrder(['김치찌개', '122', '6', '8', '8']));
   });
 
   testWidgets('popup is not repeated while the streak stays broken', (
