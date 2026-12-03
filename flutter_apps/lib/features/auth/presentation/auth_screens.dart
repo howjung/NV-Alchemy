@@ -276,12 +276,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
       return;
     }
     // 온보딩에서 가입하다 이메일이 겹치면 안내 문구를 들고 돌아온다.
-    final error = await Navigator.pushNamed<String>(
+    // shortcut: pushNamed<String>은 웹에서 경로 타입 검사에 걸려 이동하지 못한다(Route<dynamic> 캐스팅). Object?로 받고 문자열만 쓴다
+    final error = await Navigator.pushNamed<Object?>(
       context,
       AppRoutes.onboardingProfile,
       arguments: (email: _email.text.trim(), password: pw),
     );
-    if (mounted && error != null) showAppToast(context, error);
+    if (mounted && error is String) showAppToast(context, error);
   }
 
   @override
