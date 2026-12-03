@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../core/api/record_api.dart';
 import '../../../core/state/moderation.dart';
+import '../../../core/state/my_posts.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'post_moderation.dart';
@@ -50,7 +52,26 @@ class PostInteractionStore extends ChangeNotifier {
     int post, {
     required int likes,
     required List<PostComment> comments,
-  }) => _posts[post] = _PostState(likes: likes, comments: [...comments]);
+    bool liked = false,
+  }) =>
+      _posts[post] = _PostState(likes: likes, comments: [...comments])
+        ..liked = liked;
+
+  /// 로그인했고 서버 게시물이면 서버가 기준이다. 샘플·로그인 전은 앱 안에서만 센다.
+  bool _remote(int post) => serverIdOf(post) != null;
+
+  /// 서버 게시물의 댓글을 불러온다. 실패하면 있던 목록을 그대로 둔다.
+  Future<void> loadComments(int post) async {
+    final id = serverIdOf(post);
+    if (id == null) return;
+    try {
+      final rows = await fetchComments(id);
+      _of(post).comments
+        ..clear()
+        ..addAll([for (final c in rows) PostComment(c.author, c.text)]);
+      notifyListeners();
+    } catch (_) {}
+  }
 
   bool isLiked(int post) => _of(post).liked;
   int likeCount(int post) => _of(post).likes;
@@ -67,6 +88,21 @@ class PostInteractionStore extends ChangeNotifier {
     state.liked = !state.liked;
     state.likes += state.liked ? 1 : -1;
     notifyListeners();
+    final id = serverIdOf(post);
+    if (id == null) return;
+    // 바로 보여 주고, 서버 값으로 맞춘다. 실패하면 원래대로 되돌린다.
+    toggleLikeRecord(id).then(
+      (result) {
+        state.liked = result.liked;
+        state.likes = result.likes;
+        notifyListeners();
+      },
+      onError: (_) {
+        state.liked = !state.liked;
+        state.likes += state.liked ? 1 : -1;
+        notifyListeners();
+      },
+    );
   }
 
   void sendFlame(int post) {
@@ -76,10 +112,19 @@ class PostInteractionStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addComment(int post, String text) {
+  Future<void> addComment(int post, String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
-    _of(post).comments.add(PostComment('나', trimmed));
+    if (_remote(post)) {
+      try {
+        final saved = await addCommentRecord(serverIdOf(post)!, trimmed);
+        _of(post).comments.add(PostComment(saved.author, saved.text));
+      } catch (_) {
+        return; // 저장하지 못한 댓글은 보여 주지 않는다
+      }
+    } else {
+      _of(post).comments.add(PostComment('나', trimmed));
+    }
     notifyListeners();
   }
 }
@@ -99,6 +144,33 @@ const _seedComments = [
 void resetPostStore() => postStore
   ..clear()
   ..seed(1, likes: 7, comments: _seedComments);
+
+/// 서버 게시물의 상세를 열면 댓글을 한 번 불러온다. 샘플·로그인 전이면 아무것도 하지 않는다.
+class _LoadComments extends StatefulWidget {
+  const _LoadComments({
+    required this.store,
+    required this.post,
+    required this.child,
+  });
+
+  final PostInteractionStore store;
+  final int post;
+  final Widget child;
+
+  @override
+  State<_LoadComments> createState() => _LoadCommentsState();
+}
+
+class _LoadCommentsState extends State<_LoadComments> {
+  @override
+  void initState() {
+    super.initState();
+    widget.store.loadComments(widget.post);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
 
 /// 소셜 07 게시물 상세.
 class PostDetailScreen extends StatelessWidget {
@@ -120,7 +192,13 @@ class PostDetailScreen extends StatelessWidget {
   final int? postId;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => _LoadComments(
+    store: store,
+    post: postId ?? photoIndex,
+    child: _scaffold(context),
+  );
+
+  Widget _scaffold(BuildContext context) => Scaffold(
     backgroundColor: Colors.white,
     body: SafeArea(
       child: Center(

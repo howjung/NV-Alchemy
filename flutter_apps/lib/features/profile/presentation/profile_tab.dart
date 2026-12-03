@@ -1641,7 +1641,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         photoIndex: -post.id % 15,
                         postId: post.id,
                         caption: post.caption,
-                        time: '방금 전',
+                        time: post.time,
                         store: postStore,
                       ),
                     ),

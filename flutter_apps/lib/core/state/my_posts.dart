@@ -1,7 +1,12 @@
 import 'package:flutter/foundation.dart';
 
-/// 내가 올린 게시물. 소셜 탭과 프로필의 게시물 관리가 함께 쓴다.
-/// 서버 연동 전이라 앱 실행 중에만 유지된다.
+import '../../features/social/presentation/post_detail_screen.dart';
+import '../api/auth_api.dart';
+import '../api/record_api.dart';
+import 'moderation.dart';
+
+/// 게시물 하나. 소셜 탭과 프로필의 게시물 관리가 함께 쓴다.
+/// 로그인하면 서버에 저장되고, 로그인 전(예시 화면)은 앱 실행 중에만 유지된다.
 class MyPost {
   const MyPost({
     required this.id,
@@ -9,10 +14,13 @@ class MyPost {
     required this.meal,
     required this.visibility,
     required this.crew,
+    this.time = '방금 전',
   });
 
-  /// 음수. 샘플·전체 피드 번호(0 이상)와 겹치지 않는다.
+  /// 내 글은 음수(서버 번호의 반대 부호), 남의 서버 글은 1000 + 서버 번호,
+  /// Figma 샘플은 0~14라서 서로 겹치지 않는다.
   final int id;
+  final String time;
   final String caption;
   final String meal;
   final String visibility; // 공개 / 비공개 / 크루만 공개
@@ -24,6 +32,7 @@ class MyPost {
     meal: meal,
     visibility: visibility ?? this.visibility,
     crew: crew ?? this.crew,
+    time: time,
   );
 }
 
@@ -31,52 +40,138 @@ const meals = ['아침', '점심', '저녁', '간식'];
 
 final myPosts = ValueNotifier<List<MyPost>>([]);
 
+/// 서버에서 받은 남의 공개 글. 로그인 전에는 비어 있다.
+final otherPosts = ValueNotifier<List<MyPost>>([]);
+
+/// 남의 서버 글 번호의 시작. 내 글(음수), 샘플(0~14)과 겹치지 않는다.
+const otherBase = 1000;
+
+/// 게시물 번호에 해당하는 서버 번호. 로그인 전이거나 샘플이면 null.
+int? serverIdOf(int post) {
+  if (!signedIn) return null;
+  if (post < 0) return -post;
+  return post >= otherBase ? post - otherBase : null;
+}
+
+String _timeLabel(DateTime at) {
+  final kst = at.toUtc().add(const Duration(hours: 9));
+  final diff = DateTime.now()
+      .toUtc()
+      .add(const Duration(hours: 9))
+      .difference(kst);
+  if (diff.inMinutes < 1) return '방금 전';
+  if (diff.inHours < 1) return '${diff.inMinutes}분 전';
+  if (diff.inDays < 1) return '${diff.inHours}시간 전';
+  return '${kst.month}월 ${kst.day}일';
+}
+
+/// 서버의 게시물을 받아 내 글·남의 글·좋아요 상태를 맞춘다.
+Future<void> loadPosts() async {
+  final rows = await fetchPosts();
+  final mine = <MyPost>[];
+  final others = <MyPost>[];
+  for (final r in rows) {
+    final id = r.mine ? -r.id : otherBase + r.id;
+    final post = MyPost(
+      id: id,
+      caption: r.caption,
+      meal: r.meal,
+      visibility: r.visibility,
+      crew: r.crew,
+      time: _timeLabel(r.createdAt),
+    );
+    (r.mine ? mine : others).add(post);
+    if (!r.mine) serverAuthors[id] = r.author;
+    postStore.seed(id, likes: r.likes, liked: r.liked, comments: const []);
+  }
+  myPosts.value = mine;
+  otherPosts.value = others;
+}
+
 /// 크루에 가입했는지(또는 크루장인지). "크루만 공개" 선택 가능 여부에 쓴다.
 final inCrew = ValueNotifier<bool>(false);
 
 var _nextId = -1;
 
-void addMyPost({
+/// 로그인하면 서버에 먼저 저장하고(실패하면 [ApiException]), 아니면 앱 안에만 둔다.
+Future<void> addMyPost({
   required String caption,
   required String meal,
   required String visibility,
   required bool crew,
-}) => myPosts.value = [
-  MyPost(
-    id: _nextId--,
-    caption: caption,
-    meal: meal,
-    visibility: visibility,
-    crew: crew,
-  ),
-  ...myPosts.value,
-];
+}) async {
+  final serverId = signedIn
+      ? await createPostRecord(
+          caption: caption,
+          meal: meal,
+          visibility: visibility,
+          crew: crew,
+        )
+      : null;
+  myPosts.value = [
+    MyPost(
+      id: serverId == null ? _nextId-- : -serverId,
+      caption: caption,
+      meal: meal,
+      visibility: visibility,
+      crew: crew,
+    ),
+    ...myPosts.value,
+  ];
+}
 
-void updateMyPost(int id, {String? caption, String? visibility}) =>
-    myPosts.value = [
-      for (final p in myPosts.value)
-        p.id == id ? p.copyWith(caption: caption, visibility: visibility) : p,
-    ];
+// 화면은 바로 바꾸고 서버 저장은 뒤에서 한다. 실패하면 서버 값으로 되돌린다.
+void _syncOrReload(Future<void> Function() save) =>
+    save().catchError((_) => loadPosts().catchError((_) {}));
 
-void deleteMyPost(int id) => myPosts.value = [
-  for (final p in myPosts.value)
-    if (p.id != id) p,
-];
+void updateMyPost(int id, {String? caption, String? visibility}) {
+  myPosts.value = [
+    for (final p in myPosts.value)
+      p.id == id ? p.copyWith(caption: caption, visibility: visibility) : p,
+  ];
+  final serverId = serverIdOf(id);
+  if (serverId != null) {
+    _syncOrReload(
+      () =>
+          updatePostRecord(serverId, caption: caption, visibility: visibility),
+    );
+  }
+}
+
+void deleteMyPost(int id) {
+  myPosts.value = [
+    for (final p in myPosts.value)
+      if (p.id != id) p,
+  ];
+  final serverId = serverIdOf(id);
+  if (serverId != null) _syncOrReload(() => deletePostRecord(serverId));
+}
 
 /// 크루를 떠나거나 삭제하면 크루 인증 글은 크루와의 연결이 끊긴다.
 /// "크루만 공개" 글은 볼 사람이 없으므로 비공개로 바꾼다.
-void detachCrewPosts() => myPosts.value = [
-  for (final p in myPosts.value)
-    p.crew
-        ? p.copyWith(
-            crew: false,
-            visibility: p.visibility == '크루만 공개' ? '비공개' : p.visibility,
-          )
-        : p,
-];
+void detachCrewPosts() {
+  for (final p in myPosts.value.where(
+    (p) => p.crew && p.visibility == '크루만 공개',
+  )) {
+    final serverId = serverIdOf(p.id);
+    if (serverId != null) {
+      _syncOrReload(() => updatePostRecord(serverId, visibility: '비공개'));
+    }
+  }
+  myPosts.value = [
+    for (final p in myPosts.value)
+      p.crew
+          ? p.copyWith(
+              crew: false,
+              visibility: p.visibility == '크루만 공개' ? '비공개' : p.visibility,
+            )
+          : p,
+  ];
+}
 
 void resetMyPosts() {
   myPosts.value = [];
+  otherPosts.value = [];
   inCrew.value = false;
   _nextId = -1;
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../core/api/auth_api.dart';
 import '../../../core/state/moderation.dart';
 import '../../../core/state/my_posts.dart';
 import '../../../core/theme/app_theme.dart';
@@ -59,6 +60,7 @@ class _SocialTabState extends State<SocialTab> {
   void initState() {
     super.initState();
     myPosts.addListener(_onPosts);
+    otherPosts.addListener(_onPosts);
     hiddenPosts.addListener(_onPosts);
     blockedUsers.addListener(_onPosts);
   }
@@ -68,6 +70,7 @@ class _SocialTabState extends State<SocialTab> {
   @override
   void dispose() {
     myPosts.removeListener(_onPosts);
+    otherPosts.removeListener(_onPosts);
     hiddenPosts.removeListener(_onPosts);
     blockedUsers.removeListener(_onPosts);
     super.dispose();
@@ -536,12 +539,19 @@ class _SocialTabState extends State<SocialTab> {
       for (final p in myPosts.value)
         if (p.caption.contains(query) || query.isEmpty) p,
     ];
+    // 로그인하면 서버에서 받은 남의 공개 글, 아니면 Figma 샘플 피드.
+    final others = [
+      for (final p in otherPosts.value)
+        if (isPostVisible(p.id) && (p.caption.contains(query) || query.isEmpty))
+          p,
+    ];
     final samples = [
-      if ('김민지 점심 식단'.contains(query))
+      if (!signedIn && '김민지 점심 식단'.contains(query))
         for (var i = 0; i < 15; i++)
           if (isPostVisible(i)) i,
     ];
-    return GridView.builder(
+    final grid = GridView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
       key: const PageStorageKey('social-feed'),
       padding: const EdgeInsets.only(top: 6, bottom: 4),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -549,25 +559,38 @@ class _SocialTabState extends State<SocialTab> {
         crossAxisSpacing: 2,
         mainAxisSpacing: 2,
       ),
-      itemCount: mine.length + samples.length,
+      itemCount: mine.length + others.length + samples.length,
       itemBuilder: (_, index) {
-        if (index < mine.length) {
-          final post = mine[index];
-          final photo = -post.id % 15;
+        if (index < mine.length + others.length) {
+          final post = index < mine.length
+              ? mine[index]
+              : others[index - mine.length];
+          final photo = post.id.abs() % 15;
           return _tappableTile(
             photo,
             () => _openPost(
               photo,
               postId: post.id,
               caption: post.caption,
-              time: '방금 전',
+              time: post.time,
             ),
           );
         }
-        final sample = samples[index - mine.length];
+        final sample = samples[index - mine.length - others.length];
         return _tappableTile(sample, () => _openPost(sample));
       },
     );
+    // 당겨서 새로고침: 다른 사람이 새로 올린 글을 받는다(로그인 후).
+    return signedIn
+        ? RefreshIndicator(
+            onRefresh: () async {
+              try {
+                await loadPosts();
+              } catch (_) {}
+            },
+            child: grid,
+          )
+        : grid;
   }
 
   // 이미지가 InkWell을 가리지 않도록 탭 영역을 이미지 위에 겹친다.
@@ -637,13 +660,18 @@ class _SocialTabState extends State<SocialTab> {
           ),
         );
     if (result == null || !mounted) return;
-    addMyPost(
-      caption: result.caption,
-      meal: result.meal,
-      visibility: result.visibility,
-      crew: crew,
-    );
-    showAppToast(context, '게시물을 올렸어요.');
+    try {
+      await addMyPost(
+        caption: result.caption,
+        meal: result.meal,
+        visibility: result.visibility,
+        crew: crew,
+      );
+    } on ApiException catch (e) {
+      if (mounted) showAppToast(context, e.message);
+      return;
+    }
+    if (mounted) showAppToast(context, '게시물을 올렸어요.');
   }
 
   Future<void> _crewAction(String action) async {

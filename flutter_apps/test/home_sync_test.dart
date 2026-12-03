@@ -9,6 +9,7 @@ import 'package:capstone/features/home/presentation/home_hero_state.dart';
 import 'package:capstone/features/home/presentation/home_meal_sheet.dart';
 import 'package:capstone/features/home/presentation/home_screens.dart';
 import 'package:capstone/features/profile/presentation/profile_tab.dart';
+import 'package:capstone/features/social/presentation/social_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -37,6 +38,7 @@ class _FakeServer {
   Map<String, String>? tipQuery;
   String? foodQuery;
   final notifications = <Map<String, Object?>>[];
+  final posts = <Map<String, Object?>>[];
   Map<String, Object?> streak = {
     'days': 0,
     'recordedToday': false,
@@ -88,6 +90,34 @@ class _FakeServer {
           'protein': 3.77,
           'fat': 3.75,
         },
+      ];
+    }
+    if (path == '/posts' && request.method == 'GET') body = posts;
+    if (path == '/posts' && request.method == 'POST') {
+      final row = {
+        ...jsonDecode(request.body) as Map<String, Object?>,
+        'id': 10 + posts.length,
+        'author': '테스터',
+        'mine': true,
+        'likes': 0,
+        'liked': false,
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+      };
+      posts.insert(0, row);
+      return _json(row, 201);
+    }
+    if (RegExp(r'^/posts/\d+/like$').hasMatch(path)) {
+      body = {'liked': true, 'likes': 1};
+    }
+    if (path.startsWith('/posts/') && path.endsWith('/comments')) {
+      if (request.method == 'POST') {
+        return _json({
+          ...jsonDecode(request.body) as Map<String, Object?>,
+          'author': '테스터',
+        }, 201);
+      }
+      body = [
+        {'author': '다른사람', 'text': '맛있어 보여요'},
       ];
     }
     if (path == '/notifications' && request.method == 'GET') {
@@ -332,6 +362,91 @@ void main() {
 
       expect(tester.getTopLeft(find.byTooltip('날짜 선택')).dy, before);
       expect(find.byTooltip('다음 주'), findsOneWidget);
+    });
+  });
+
+  group('social posts', () {
+    Map<String, Object?> post(int id, String author, {required bool mine}) => {
+      'id': id,
+      'author': author,
+      'mine': mine,
+      'caption': '$author의 점심',
+      'meal': '점심',
+      'visibility': '공개',
+      'crew': false,
+      'likes': 3,
+      'liked': false,
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+    };
+
+    Future<_FakeServer> openSocial(
+      WidgetTester tester,
+      List<Map<String, Object?>> rows,
+    ) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final server = await _signIn(tester);
+      server.posts.addAll(rows);
+      (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
+      await tester.pumpWidget(
+        const MaterialApp(home: MainShell(initialSocialView: SocialView.feed)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('소셜'));
+      await tester.pumpAndSettle();
+      return server;
+    }
+
+    Finder tiles() => find.bySemanticsLabel('식단 게시물 보기');
+
+    testWidgets('the feed shows server posts instead of the samples', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await openSocial(tester, [
+        post(1, '테스터', mine: true),
+        post(2, '다른사람', mine: false),
+      ]);
+
+      expect(tiles(), findsNWidgets(2)); // 예시 15장은 보이지 않는다
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'liking and commenting on someone else\'s post hits the server',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final server = await openSocial(tester, [post(2, '다른사람', mine: false)]);
+
+        await tester.tap(tiles().first);
+        await tester.pumpAndSettle();
+        expect(find.text('다른사람'), findsWidgets); // 작성자 이름
+        expect(server.calls, contains('GET /posts/2/comments'));
+
+        await tester.tap(find.bySemanticsLabel(RegExp('^좋아요')).first);
+        await tester.pumpAndSettle();
+        expect(server.calls, contains('POST /posts/2/like'));
+        semantics.dispose();
+      },
+    );
+
+    testWidgets('uploading a post saves it on the server', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final server = await openSocial(tester, []);
+      expect(tiles(), findsNothing);
+
+      await tester.tap(find.byTooltip('게시물 올리기'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '오늘 점심');
+      await tester.pump();
+      await tester.tap(find.text('업로드'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('POST /posts'));
+      expect(server.posts.single['caption'], '오늘 점심');
+      expect(tiles(), findsOneWidget);
+      semantics.dispose();
     });
   });
 

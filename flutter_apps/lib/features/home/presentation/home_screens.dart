@@ -13,6 +13,7 @@ import '../../records/presentation/records_tab.dart';
 
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart';
+import '../../../core/state/my_posts.dart';
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/user_data.dart';
 import '../../../core/state/body_metrics.dart';
@@ -116,6 +117,7 @@ class _MainShellState extends State<MainShell> {
       });
       _refreshTip();
       _refreshPoints();
+      loadPosts().catchError((_) {}); // 피드는 없어도 앱을 쓸 수 있어서 실패하면 그대로 둔다
       await _announceFrozen(streak);
     } on ApiException catch (e) {
       if (!mounted) return;

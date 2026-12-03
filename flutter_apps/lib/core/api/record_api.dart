@@ -193,6 +193,80 @@ Future<void> readAllNotifications() async =>
 Future<void> deleteNotification(int id) async =>
     send('DELETE', '/notifications/$id');
 
+/// 서버의 피드 게시물 하나(공개 글 + 내 글).
+typedef ServerPost = ({
+  int id,
+  String author,
+  bool mine,
+  String caption,
+  String meal,
+  String visibility,
+  bool crew,
+  int likes,
+  bool liked,
+  DateTime createdAt,
+});
+
+typedef ServerComment = ({String author, String text});
+
+Future<List<ServerPost>> fetchPosts() async => [
+  for (final row in await send('GET', '/posts') as List)
+    (
+      id: row['id'] as int,
+      author: row['author'] as String,
+      mine: row['mine'] as bool,
+      caption: row['caption'] as String,
+      meal: row['meal'] as String,
+      visibility: row['visibility'] as String,
+      crew: row['crew'] as bool,
+      likes: row['likes'] as int,
+      liked: row['liked'] as bool,
+      createdAt: DateTime.parse(row['createdAt'] as String),
+    ),
+];
+
+/// 만든 게시물의 서버 번호.
+Future<int> createPostRecord({
+  required String caption,
+  required String meal,
+  required String visibility,
+  required bool crew,
+}) async {
+  final row = await send('POST', '/posts', {
+    'caption': caption,
+    'meal': meal,
+    'visibility': visibility,
+    'crew': crew,
+  });
+  return row['id'] as int;
+}
+
+Future<void> updatePostRecord(
+  int id, {
+  String? caption,
+  String? visibility,
+}) async => send('PATCH', '/posts/$id', {
+  'caption': ?caption,
+  'visibility': ?visibility,
+});
+
+Future<void> deletePostRecord(int id) async => send('DELETE', '/posts/$id');
+
+Future<({bool liked, int likes})> toggleLikeRecord(int id) async {
+  final row = await send('POST', '/posts/$id/like');
+  return (liked: row['liked'] as bool, likes: row['likes'] as int);
+}
+
+Future<List<ServerComment>> fetchComments(int id) async => [
+  for (final row in await send('GET', '/posts/$id/comments') as List)
+    (author: row['author'] as String, text: row['text'] as String),
+];
+
+Future<ServerComment> addCommentRecord(int id, String text) async {
+  final row = await send('POST', '/posts/$id/comments', {'text': text});
+  return (author: row['author'] as String, text: row['text'] as String);
+}
+
 /// 홈 AI 한마디. 숫자(title)는 서버가 계산하고, 제안(body)은 Gemini가 쓴다.
 typedef AiTip = ({String title, String body});
 
