@@ -32,6 +32,7 @@ class _PostState {
   bool liked = false;
   int likes;
   bool flameSent = false;
+  bool liking = false; // 서버 응답을 기다리는 중이면 다음 탭을 무시한다(연타로 숫자가 튀지 않게)
   final List<PostComment> comments;
 
   /// 서버가 알려 준 댓글 수. 댓글 목록을 받기 전에도 맞는 수를 보여 주려고 둔다.
@@ -93,24 +94,28 @@ class PostInteractionStore extends ChangeNotifier {
 
   void toggleLike(int post) {
     final state = _of(post);
+    if (state.liking) return;
     state.liked = !state.liked;
     state.likes += state.liked ? 1 : -1;
     notifyListeners();
     final id = serverIdOf(post);
     if (id == null) return;
     // 바로 보여 주고, 서버 값으로 맞춘다. 실패하면 원래대로 되돌린다.
-    toggleLikeRecord(id).then(
-      (result) {
-        state.liked = result.liked;
-        state.likes = result.likes;
-        notifyListeners();
-      },
-      onError: (_) {
-        state.liked = !state.liked;
-        state.likes += state.liked ? 1 : -1;
-        notifyListeners();
-      },
-    );
+    state.liking = true;
+    toggleLikeRecord(id)
+        .whenComplete(() => state.liking = false)
+        .then(
+          (result) {
+            state.liked = result.liked;
+            state.likes = result.likes;
+            notifyListeners();
+          },
+          onError: (_) {
+            state.liked = !state.liked;
+            state.likes += state.liked ? 1 : -1;
+            notifyListeners();
+          },
+        );
   }
 
   void sendFlame(int post) {

@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -17,6 +19,10 @@ class AntifreezeApp extends StatelessWidget {
       supportedLocales: const [Locale('ko')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
+      // 웹(PC)에서 마우스로 끌어 스크롤·당겨서 새로고침이 되도록 마우스도 드래그 장치에 넣는다.
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        dragDevices: {...PointerDeviceKind.values},
+      ),
       theme: AppTheme.light,
       initialRoute: AppRoutes.splash,
       // 화면을 오갈 때마다 저장한다(정보 수정·배송지·카드 등은 화면을 닫으며 끝난다).

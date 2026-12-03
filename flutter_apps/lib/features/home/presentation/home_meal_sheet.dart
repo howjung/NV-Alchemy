@@ -21,7 +21,7 @@ Future<List<String>?> Function(bool camera) photoToMealValues = (camera) async {
     maxWidth: 1280,
     imageQuality: 85,
   );
-  return photo == null ? null : analyzeFoodPhoto(photo.path);
+  return photo == null ? null : analyzeFoodPhoto(await photo.readAsBytes());
 };
 
 class HomeMealSheet extends StatefulWidget {

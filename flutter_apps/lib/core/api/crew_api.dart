@@ -68,6 +68,9 @@ Future<void> createCrewRecord({
 
 Future<void> applyCrewRecord(int id) async => send('POST', '/crews/$id/apply');
 
+Future<void> cancelApplyRecord() async =>
+    send('DELETE', '/crews/me/application');
+
 Future<void> deleteCrewRecord() async => send('DELETE', '/crews/me');
 
 Future<void> leaveCrewRecord() async => send('DELETE', '/crews/me/membership');

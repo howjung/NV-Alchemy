@@ -144,12 +144,17 @@ Future<List<Food>> searchFoods(String query) async => [
 ];
 
 /// 음식 사진을 서버가 분석한 [이름, 칼로리, 탄수화물, 단백질, 지방]. 수치는 추정치다.
-Future<List<String>> analyzeFoodPhoto(String path) async {
+// 바이트로 보낸다: 웹에는 파일 경로가 없어 MultipartFile.fromPath를 쓸 수 없다.
+Future<List<String>> analyzeFoodPhoto(Uint8List bytes) async {
   final row = await send(
     'POST',
     '/ai/food',
     null,
-    await http.MultipartFile.fromPath('image', path), // 확장자로 image/jpeg 등을 정한다
+    http.MultipartFile.fromBytes(
+      'image',
+      bytes,
+      filename: 'photo.jpg',
+    ), // 종류는 서버가 내용으로 판별
   );
   return [
     row['foodName'] as String,
@@ -212,8 +217,8 @@ typedef ServerPost = ({
 
 typedef ServerComment = ({String author, String text});
 
-Future<List<ServerPost>> fetchPosts() async => [
-  for (final row in await send('GET', '/posts') as List)
+Future<List<ServerPost>> fetchPosts([String path = '/posts']) async => [
+  for (final row in await send('GET', path) as List)
     (
       id: row['id'] as int,
       author: row['author'] as String,

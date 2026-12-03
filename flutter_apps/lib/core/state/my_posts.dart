@@ -76,35 +76,48 @@ String _timeLabel(DateTime at) {
   return '${kst.month}월 ${kst.day}일';
 }
 
+/// 내 크루의 인증 글(내 글 + 크루원 글). 전체 피드는 최근 100개만이라 크루 글이 밀려나서 따로 받는다.
+final crewPosts = ValueNotifier<List<MyPost>>([]);
+
+// 서버 글 하나를 앱 글로 옮기고, 작성자·사진·좋아요 상태를 기억한다.
+MyPost _fromServer(ServerPost r) {
+  final id = r.mine ? -r.id : otherBase + r.id;
+  // shortcut: 지워진 글의 번호가 남아도 사진을 받을 때만 쓰여서 무해
+  if (r.hasPhoto) photoPosts.add(id);
+  if (!r.mine) serverAuthors[id] = r.author;
+  postStore.seed(
+    id,
+    likes: r.likes,
+    liked: r.liked,
+    commentCount: r.commentCount,
+  );
+  return MyPost(
+    id: id,
+    caption: r.caption,
+    meal: r.meal,
+    visibility: r.visibility,
+    crew: r.crew,
+    time: _timeLabel(r.createdAt),
+    crewId: r.crewId,
+  );
+}
+
 /// 서버의 게시물을 받아 내 글·남의 글·좋아요 상태를 맞춘다.
 Future<void> loadPosts() async {
   final rows = await fetchPosts();
-  photoPosts.clear();
-  final mine = <MyPost>[];
-  final others = <MyPost>[];
-  for (final r in rows) {
-    final id = r.mine ? -r.id : otherBase + r.id;
-    final post = MyPost(
-      id: id,
-      caption: r.caption,
-      meal: r.meal,
-      visibility: r.visibility,
-      crew: r.crew,
-      time: _timeLabel(r.createdAt),
-      crewId: r.crewId,
-    );
-    (r.mine ? mine : others).add(post);
-    if (r.hasPhoto) photoPosts.add(id);
-    if (!r.mine) serverAuthors[id] = r.author;
-    postStore.seed(
-      id,
-      likes: r.likes,
-      liked: r.liked,
-      commentCount: r.commentCount,
-    );
-  }
-  myPosts.value = mine;
-  otherPosts.value = others;
+  myPosts.value = [
+    for (final r in rows)
+      if (r.mine) _fromServer(r),
+  ];
+  otherPosts.value = [
+    for (final r in rows)
+      if (!r.mine) _fromServer(r),
+  ];
+}
+
+Future<void> loadCrewPosts() async {
+  final rows = await fetchPosts('/posts/crew');
+  crewPosts.value = [for (final r in rows) _fromServer(r)];
 }
 
 /// 크루에 가입했는지(또는 크루장인지). "크루만 공개" 선택 가능 여부에 쓴다.
@@ -153,7 +166,10 @@ Future<void> addMyPost({
     ...myPosts.value,
   ];
   // 서버가 정한 크루 번호를 받아 온다(크루 피드가 쓴다)
-  if (serverId != null) loadPosts().catchError((_) {});
+  if (serverId != null) {
+    loadPosts().catchError((_) {});
+    loadCrewPosts().catchError((_) {});
+  }
 }
 
 // 화면은 바로 바꾸고 서버 저장은 뒤에서 한다. 실패하면 서버 값으로 되돌린다.
@@ -210,6 +226,7 @@ void detachCrewPosts() {
 void resetMyPosts() {
   myPosts.value = [];
   otherPosts.value = [];
+  crewPosts.value = [];
   postPhotos.clear();
   photoPosts.clear();
   inCrew.value = false;

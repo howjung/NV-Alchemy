@@ -50,6 +50,7 @@ class SocialTab extends StatefulWidget {
 class _SocialTabState extends State<SocialTab> {
   late SocialView _view = widget.initialView;
   int? _pending;
+  bool _applying = false; // 참가 신청·신청 취소 요청 중이면 버튼을 잠근다
   int? _joined;
   String? _created;
   String _description = '';
@@ -70,6 +71,7 @@ class _SocialTabState extends State<SocialTab> {
     super.initState();
     myPosts.addListener(_onPosts);
     otherPosts.addListener(_onPosts);
+    crewPosts.addListener(_onPosts);
     hiddenPosts.addListener(_onPosts);
     blockedUsers.addListener(_onPosts);
     if (signedIn) {
@@ -84,6 +86,7 @@ class _SocialTabState extends State<SocialTab> {
   void dispose() {
     myPosts.removeListener(_onPosts);
     otherPosts.removeListener(_onPosts);
+    crewPosts.removeListener(_onPosts);
     hiddenPosts.removeListener(_onPosts);
     blockedUsers.removeListener(_onPosts);
     super.dispose();
@@ -108,6 +111,11 @@ class _SocialTabState extends State<SocialTab> {
         _crewFailed = false;
       });
       inCrew.value = _inCrew;
+      if (mine.crew == null) {
+        crewPosts.value = [];
+      } else {
+        loadCrewPosts().catchError((_) {});
+      }
     } catch (_) {
       if (mounted) setState(() => _crewFailed = true);
     }
@@ -176,14 +184,11 @@ class _SocialTabState extends State<SocialTab> {
             (id: i, name: c.name, goal: c.goal, now: c.now, max: c.max),
         ];
 
-  /// 내 크루의 인증 글(내 글 + 크루원 글), 새 글이 먼저.
-  List<MyPost> get _crewPosts {
-    final id = _serverMine?.crew?.id;
-    return [
-      for (final p in [...myPosts.value, ...otherPosts.value])
-        if (p.crew && p.crewId == id && isPostVisible(p.id)) p,
-    ]..sort((a, b) => serverIdOf(b.id)!.compareTo(serverIdOf(a.id)!));
-  }
+  /// 내 크루의 인증 글(서버가 새 글 먼저로 준다). 가린 글·차단한 사람의 글은 뺀다.
+  List<MyPost> get _crewPosts => [
+    for (final p in crewPosts.value)
+      if (isPostVisible(p.id)) p,
+  ];
 
   void _switch(SocialView view) {
     setState(() {
@@ -440,7 +445,7 @@ class _SocialTabState extends State<SocialTab> {
                             : _blue,
                         foregroundColor: _ink,
                       ),
-                      onPressed: () => _apply(i),
+                      onPressed: _applying ? null : () => _apply(i),
                       child: Text(_applyLabel(i)),
                     ),
                   ],
@@ -463,7 +468,7 @@ class _SocialTabState extends State<SocialTab> {
     if (signedIn) {
       final crew = _serverCrews[i];
       if (crew.status == 'JOINED') return '가입 완료';
-      if (crew.status == 'PENDING') return '신청 대기';
+      if (crew.status == 'PENDING') return '신청 취소'; // 눌러서 취소(서버 연동 시 제안값)
       if (crew.members >= crew.maxMembers) return '정원 마감';
       return '참가 신청';
     }
@@ -478,14 +483,21 @@ class _SocialTabState extends State<SocialTab> {
     if (signedIn) {
       final crew = _serverCrews[i];
       if (crew.status == 'JOINED') return _switch(SocialView.crew);
-      if (crew.status == 'PENDING') return;
+      setState(() => _applying = true);
       try {
-        await applyCrewRecord(crew.id); // 사유 문구는 서버가 준다
+        if (crew.status == 'PENDING') {
+          await cancelApplyRecord();
+          if (mounted) showAppToast(context, '신청을 취소했어요.');
+        } else {
+          await applyCrewRecord(crew.id); // 사유 문구는 서버가 준다
+        }
+        await Future.wait([_loadCrew(), _loadExplore()]);
       } on ApiException catch (e) {
         if (mounted) showAppToast(context, e.message);
-        return;
+      } finally {
+        // 목록을 새로 받은 뒤에 풀어야 바뀐 버튼 상태로 다시 누를 수 있다
+        if (mounted) setState(() => _applying = false);
       }
-      await Future.wait([_loadCrew(), _loadExplore()]);
       return;
     }
     if (_joined == i) return _switch(SocialView.crew);

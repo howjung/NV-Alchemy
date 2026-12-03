@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:capstone/core/api/auth_api.dart';
 import 'package:capstone/core/api/record_api.dart';
@@ -41,6 +41,7 @@ class _FakeServer {
   final notifications = <Map<String, Object?>>[];
   final posts = <Map<String, Object?>>[];
   final crews = <Map<String, Object?>>[];
+  final crewPosts = <Map<String, Object?>>[];
   Map<String, Object?> mine = {'crew': null, 'role': null, 'applied': null};
   Map<String, Object?> streak = {
     'days': 0,
@@ -115,6 +116,11 @@ class _FakeServer {
         {'userId': 1, 'nickname': '테스터', 'role': 'LEADER', 'mine': true},
       ];
     }
+    if (path == '/crews/me/application' && request.method == 'DELETE') {
+      crews.first['status'] = null;
+      mine = {'crew': null, 'role': null, 'applied': null};
+      return _json({}, 200);
+    }
     if (RegExp(r'^/crews/\d+/apply$').hasMatch(path)) {
       final crew = crews.first;
       crew['status'] = 'PENDING';
@@ -125,6 +131,7 @@ class _FakeServer {
       };
       return _json({}, 201);
     }
+    if (path == '/posts/crew') body = crewPosts;
     if (path == '/posts' && request.method == 'GET') body = posts;
     if (path == '/posts' && request.method == 'POST') {
       final row = {
@@ -422,6 +429,8 @@ void main() {
       List<Map<String, Object?>> rows, {
       SocialView view = SocialView.feed,
       List<Map<String, Object?>> crews = const [],
+      Map<String, Object?>? mine,
+      List<Map<String, Object?>> crewPosts = const [],
     }) async {
       tester.view.physicalSize = const Size(402, 874);
       tester.view.devicePixelRatio = 1;
@@ -429,6 +438,8 @@ void main() {
       final server = await _signIn(tester);
       server.posts.addAll(rows);
       server.crews.addAll(crews);
+      if (mine != null) server.mine = mine;
+      server.crewPosts.addAll(crewPosts);
       (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
       await tester.pumpWidget(
         MaterialApp(home: MainShell(initialSocialView: view)),
@@ -497,7 +508,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(server.calls, contains('POST /crews/5/apply'));
-      expect(find.text('신청 대기'), findsOneWidget);
+      expect(find.text('신청 취소'), findsOneWidget);
+
+      await tester.tap(find.text('신청 취소'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('DELETE /crews/me/application'));
+      expect(find.text('참가 신청'), findsOneWidget);
     });
 
     testWidgets('creating a crew saves it and I become the leader', (
@@ -516,6 +533,33 @@ void main() {
       expect(find.text('러닝 크루'), findsWidgets);
       expect(find.textContaining('크루장'), findsOneWidget);
     });
+
+    testWidgets(
+      'the crew feed comes from the crew posts API, not the global feed',
+      (tester) async {
+        final crew = {
+          'id': 5,
+          'name': '러닝 크루',
+          'goal': '',
+          'intro': '',
+          'maxMembers': 5,
+          'members': 2,
+          'status': 'JOINED',
+        };
+        final server = await openSocial(
+          tester,
+          [], // 전체 피드에는 크루 글이 없다(100개 밖으로 밀려난 상황)
+          view: SocialView.crew,
+          mine: {'crew': crew, 'role': 'MEMBER', 'applied': null},
+          crewPosts: [
+            {...post(7, '크루원', mine: false), 'crew': true, 'crewId': 5},
+          ],
+        );
+
+        expect(server.calls, contains('GET /posts/crew'));
+        expect(find.textContaining('크루원의 점심'), findsWidgets);
+      },
+    );
 
     testWidgets('the comment count comes from the server before opening', (
       tester,
@@ -705,11 +749,8 @@ void main() {
     });
 
     test(
-      'analyzeFoodPhoto sends the file as multipart under name image',
+      'analyzeFoodPhoto sends the bytes as multipart under name image',
       () async {
-        final dir = Directory.systemTemp.createTempSync('food');
-        addTearDown(() => dir.deleteSync(recursive: true));
-        final file = File('${dir.path}/food.jpg')..writeAsBytesSync([1, 2, 3]);
         http.Request? sent;
         apiClient = MockClient((request) async {
           sent = request;
@@ -726,7 +767,7 @@ void main() {
           );
         });
 
-        final values = await analyzeFoodPhoto(file.path);
+        final values = await analyzeFoodPhoto(Uint8List.fromList([1, 2, 3]));
 
         expect(values, ['김치찌개', '350', '30', '15', '18']);
         expect(sent!.method, 'POST');
@@ -737,7 +778,7 @@ void main() {
         );
         final body = latin1.decode(sent!.bodyBytes).toLowerCase();
         expect(body, contains('name="image"'));
-        expect(body, contains('filename="food.jpg"'));
+        expect(body, contains('filename="photo.jpg"'));
         // 종류(JPG/PNG)는 서버가 파일 내용으로 판별하므로 Content-Type은 확인하지 않는다.
       },
     );
