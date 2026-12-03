@@ -258,19 +258,38 @@ class _SocialTabState extends State<SocialTab> {
       for (var i = 0; i < _crews.length; i++)
         if ('${_crews[i].name} ${_crews[i].goal}'.contains(query)) i,
     ];
-    return ListView(
-      key: const PageStorageKey('crew-explore'),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+    // 검색 칸과 새로고침은 목록을 스크롤해도 위에 남긴다.
+    return Column(
       children: [
-        _search('크루 이름 또는 목표 검색', (value) => setState(() => _query = value)),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: _refreshExplore,
-            icon: const Icon(Icons.refresh, size: 20),
-            label: const Text('새로고침'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          child: Column(
+            children: [
+              _search(
+                '크루 이름 또는 목표 검색',
+                (value) => setState(() => _query = value),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _refreshExplore,
+                  icon: const Icon(Icons.refresh, size: 20),
+                  label: const Text('새로고침'),
+                ),
+              ),
+            ],
           ),
         ),
+        Expanded(child: _exploreList(shown)),
+      ],
+    );
+  }
+
+  Widget _exploreList(List<int> shown) {
+    return ListView(
+      key: const PageStorageKey('crew-explore'),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+      children: [
         if (shown.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 28),

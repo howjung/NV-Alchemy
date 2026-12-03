@@ -524,7 +524,24 @@ class _HomeTabState extends State<_HomeTab> {
   }
 
   @override
-  Widget build(BuildContext context) => CustomScrollView(
+  Widget build(BuildContext context) => Stack(
+    children: [
+      _scroll(),
+      // 날짜·연속 기록·포인트·알림은 스크롤해도 맨 위에 남긴다. 위쪽 색은 하늘색과 같아 처음엔 이어져 보인다.
+      Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        child: _HomeHeader(
+          date: widget.date,
+          days: widget.streakDays,
+          color: widget.look.sky,
+        ),
+      ),
+    ],
+  );
+
+  Widget _scroll() => CustomScrollView(
     slivers: [
       SliverToBoxAdapter(
         child: _HomeHero(
@@ -552,6 +569,77 @@ class _HomeTabState extends State<_HomeTab> {
         ),
       ),
     ],
+  );
+}
+
+class _HomeHeader extends StatelessWidget {
+  const _HomeHeader({
+    required this.date,
+    required this.days,
+    required this.color,
+  });
+
+  final DateTime date;
+  final int? days; // 아직 모르면 null
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: color,
+    child: SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${date.month}월 ${date.day}일 '
+                '${'월화수목금토일'[date.weekday - 1]}요일',
+                style: const TextStyle(color: AppTheme.muted, fontSize: 13),
+              ),
+            ),
+            _HeaderPill(
+              icon: Icons.water_drop_outlined,
+              label: '${days ?? '-'}',
+            ),
+            const SizedBox(width: 8),
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () => Navigator.pushNamed(context, AppRoutes.points),
+              child: ValueListenableBuilder(
+                valueListenable: pointsNotifier,
+                builder: (_, points, _) =>
+                    _HeaderPill(label: pointsLabel(points)),
+              ),
+            ),
+            ValueListenableBuilder(
+              valueListenable: unreadNotifier,
+              builder: (context, unread, _) => IconButton(
+                tooltip: '알림',
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => NotificationsScreen(
+                      unread: unread,
+                      onRead: () => unreadNotifier.value = false,
+                    ),
+                  ),
+                ),
+                icon: Badge(
+                  isLabelVisible: unread,
+                  backgroundColor: AppTheme.primary,
+                  child: const Icon(
+                    Icons.notifications_none,
+                    color: AppTheme.primary,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }
 
@@ -606,65 +694,6 @@ class _HomeHeroState extends State<_HomeHero> {
             'assets/images/home_shore.svg',
             height: 18,
             fit: BoxFit.fill,
-          ),
-        ),
-        SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              (70.0 - MediaQuery.paddingOf(context).top).clamp(0.0, 70.0),
-              12,
-              0,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${widget.date.month}월 ${widget.date.day}일 '
-                    '${'월화수목금토일'[widget.date.weekday - 1]}요일',
-                    style: const TextStyle(color: AppTheme.muted, fontSize: 13),
-                  ),
-                ),
-                _HeaderPill(
-                  icon: Icons.water_drop_outlined,
-                  label: '${widget.days ?? '-'}',
-                ),
-                const SizedBox(width: 8),
-                InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => Navigator.pushNamed(context, AppRoutes.points),
-                  child: ValueListenableBuilder(
-                    valueListenable: pointsNotifier,
-                    builder: (_, points, _) =>
-                        _HeaderPill(label: pointsLabel(points)),
-                  ),
-                ),
-                ValueListenableBuilder(
-                  valueListenable: unreadNotifier,
-                  builder: (context, unread, _) => IconButton(
-                    tooltip: '알림',
-                    onPressed: () => Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => NotificationsScreen(
-                          unread: unread,
-                          onRead: () => unreadNotifier.value = false,
-                        ),
-                      ),
-                    ),
-                    icon: Badge(
-                      isLabelVisible: unread,
-                      backgroundColor: AppTheme.primary,
-                      child: const Icon(
-                        Icons.notifications_none,
-                        color: AppTheme.primary,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
         Positioned(

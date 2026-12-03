@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:capstone/core/api/auth_api.dart';
 import 'package:capstone/core/api/record_api.dart';
+import 'package:capstone/core/state/body_metrics.dart';
 import 'package:capstone/core/state/user_data.dart';
 import 'package:capstone/features/home/presentation/home_hero_state.dart';
 import 'package:capstone/features/home/presentation/home_meal_sheet.dart';
@@ -274,6 +275,64 @@ void main() {
         field.controller!.text,
     ];
     expect(fields, containsAllInOrder(['김치찌개', '122', '6', '8', '8']));
+  });
+
+  testWidgets(
+    'records tab AI recommendation uses the server tip and my numbers',
+    (tester) async {
+      tester.view.physicalSize = const Size(402, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final server = await _signIn(tester);
+      (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
+      await _openHome(tester);
+      await tester.tap(find.text('기록'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('오늘 남은 영양소로 식단 추천 받기'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('GET /ai/tip'));
+      expect(find.text('오늘 식단을 기록해 보세요'), findsOneWidget); // 서버 문장
+      // 아직 먹은 것이 없으니 남은 칼로리가 하루 목표 그대로다.
+      expect(find.text('${thousands(calorieGoal)} kcal'), findsOneWidget);
+    },
+  );
+
+  group('pinned headers', () {
+    Future<void> signedInHome(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _signIn(tester);
+      (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
+      await _openHome(tester);
+    }
+
+    testWidgets('home header stays on top after scrolling', (tester) async {
+      await signedInHome(tester);
+      final before = tester.getTopLeft(find.byTooltip('알림')).dy;
+
+      await tester.drag(find.text('오늘 식단 기록'), const Offset(0, -600));
+      await tester.pumpAndSettle();
+
+      expect(tester.getTopLeft(find.byTooltip('알림')).dy, before);
+    });
+
+    testWidgets('records title and week stay on top after scrolling', (
+      tester,
+    ) async {
+      await signedInHome(tester);
+      await tester.tap(find.text('기록'));
+      await tester.pumpAndSettle();
+      final before = tester.getTopLeft(find.byTooltip('날짜 선택')).dy;
+
+      await tester.drag(find.text('아침').last, const Offset(0, -600));
+      await tester.pumpAndSettle();
+
+      expect(tester.getTopLeft(find.byTooltip('날짜 선택')).dy, before);
+      expect(find.byTooltip('다음 주'), findsOneWidget);
+    });
   });
 
   group('notifications', () {

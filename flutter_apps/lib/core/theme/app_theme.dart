@@ -13,6 +13,17 @@ abstract final class AppTheme {
     useMaterial3: true,
     fontFamily: 'Noto Sans KR',
     scaffoldBackgroundColor: background,
+    // 화면이 옆으로 밀려 열리지 않고 바로 열린다(사용자 요청).
+    // shortcut: iOS의 밀어서 뒤로 가기도 같이 사라진다. 필요하면 iOS만 Cupertino 전환으로 되돌린다
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: _NoTransition(),
+        TargetPlatform.iOS: _NoTransition(),
+        TargetPlatform.macOS: _NoTransition(),
+        TargetPlatform.windows: _NoTransition(),
+        TargetPlatform.linux: _NoTransition(),
+      },
+    ),
     colorScheme: ColorScheme.fromSeed(
       seedColor: primary,
       surface: Colors.white,
@@ -36,4 +47,17 @@ abstract final class AppTheme {
       ),
     ),
   );
+}
+
+class _NoTransition extends PageTransitionsBuilder {
+  const _NoTransition();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
 }
