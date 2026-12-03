@@ -703,9 +703,19 @@ class _ProfileTabState extends State<ProfileTab> {
                 style: _small,
               ),
               value: _alerts[i],
-              onChanged: (value) {
+              onChanged: (value) async {
                 refresh(() => _alerts[i] = value);
                 saveUserData();
+                if (!signedIn || i > 1) return; // 배송 알림은 아직 기기에만
+                try {
+                  await updateProfile({
+                    ['alertMeal', 'alertCrew'][i]: value,
+                  });
+                } on ApiException catch (e) {
+                  refresh(() => _alerts[i] = !value); // 저장 실패면 되돌린다
+                  saveUserData();
+                  if (context.mounted) _toast(context, e.message);
+                }
               },
             ),
         ]),
@@ -1460,7 +1470,9 @@ class _ProfileTabState extends State<ProfileTab> {
 
   void _password(BuildContext context) {
     final form = GlobalKey<FormState>();
+    var current = '';
     var password = '';
+    var saving = false;
     Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -1468,7 +1480,13 @@ class _ProfileTabState extends State<ProfileTab> {
           key: form,
           child: _page(context, '비밀번호 변경', [
             _menu([
-              _field('현재 비밀번호', '', (_) {}, secret: true, hint: '현재 비밀번호'),
+              _field(
+                '현재 비밀번호',
+                '',
+                (value) => current = value,
+                secret: true,
+                hint: '현재 비밀번호',
+              ),
               _field(
                 '새 비밀번호',
                 '',
@@ -1494,11 +1512,22 @@ class _ProfileTabState extends State<ProfileTab> {
             const SizedBox(height: 12),
             const Text('다른 서비스와 같은 비밀번호는 피해 주세요.', style: _small),
             const SizedBox(height: 16),
-            _action('변경하기', () {
-              if (form.currentState!.validate()) {
-                _toast(context, '비밀번호가 변경되었어요');
-                Navigator.pop(context);
+            _action('변경하기', () async {
+              if (saving || !form.currentState!.validate()) return;
+              if (signedIn) {
+                saving = true; // 두 번 눌러도 한 번만 보낸다
+                try {
+                  await changePassword(current, password);
+                } on ApiException catch (e) {
+                  if (context.mounted) _toast(context, e.message);
+                  return;
+                } finally {
+                  saving = false;
+                }
               }
+              if (!context.mounted) return;
+              _toast(context, '비밀번호가 변경되었어요');
+              Navigator.pop(context);
             }),
           ], back: '계정 관리'),
         ),

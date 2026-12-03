@@ -70,6 +70,34 @@ void main() {
     expect(await token(), isNull);
   });
 
+  test('login reads alert settings from the server', () async {
+    apiClient = MockClient((request) async {
+      if (request.url.path == '/auth/login') return _json({'accessToken': 't'});
+      return _json({
+        'email': 'a@b.com',
+        'nickname': '테스터',
+        'alertMeal': false,
+        'alertCrew': true,
+      });
+    });
+    await login((email: 'a@b.com', password: 'abcd1234'));
+    expect(userAlerts.take(2), [false, true]);
+  });
+
+  test('password change sends current and new password', () async {
+    late Map<String, dynamic> body;
+    apiClient = MockClient((request) async {
+      expect(
+        '${request.method} ${request.url.path}',
+        'PATCH /users/me/password',
+      );
+      body = jsonDecode(request.body) as Map<String, dynamic>;
+      return _json({});
+    });
+    await changePassword('old12345', 'new12345');
+    expect(body, {'currentPassword': 'old12345', 'newPassword': 'new12345'});
+  });
+
   test('failed account deletion keeps the token', () async {
     SharedPreferences.setMockInitialValues({tokenKey: 't'});
     apiClient = MockClient((_) async => throw http.ClientException('down'));

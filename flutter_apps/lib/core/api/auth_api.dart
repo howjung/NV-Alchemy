@@ -123,6 +123,9 @@ Future<void> _applyUser(Map<String, dynamic> user) async {
   if (user['targetWeight'] case final num goal) {
     userProfile['goal'] = numText(goal.toDouble());
   }
+  // 알림 설정 0: 식단 기록, 1: 크루 활동(서버가 알림함에서 거른다). 2: 배송은 아직 기기에만
+  if (user['alertMeal'] case final bool on) userAlerts[0] = on;
+  if (user['alertCrew'] case final bool on) userAlerts[1] = on;
   await saveUserData();
 }
 
@@ -174,6 +177,13 @@ Future<void> logout() async {
 /// 내 정보 수정. 바꿀 항목만 보낸다.
 Future<void> updateProfile(Map<String, Object> changes) async =>
     send('PATCH', '/users/me', changes);
+
+/// 비밀번호 변경. 현재 비밀번호가 틀리면 [ApiException].
+Future<void> changePassword(String current, String next) async => send(
+  'PATCH',
+  '/users/me/password',
+  {'currentPassword': current, 'newPassword': next},
+);
 
 /// 서버 계정을 삭제한다. 실패하면 예외를 던지고 토큰을 남긴다.
 Future<void> deleteAccount() async {
