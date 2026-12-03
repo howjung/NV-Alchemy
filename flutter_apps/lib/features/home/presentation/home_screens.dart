@@ -87,6 +87,7 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     pointsNotifier.value = null; // 다른 계정의 잔액이 남지 않게
+    unreadNotifier.value = !_online; // 서버 알림은 불러온 뒤에 점을 켠다
     if (_online) _load();
   }
 
@@ -133,6 +134,9 @@ class _MainShellState extends State<MainShell> {
   Future<void> _refreshPoints() async {
     try {
       await refreshPoints();
+    } catch (_) {}
+    try {
+      await refreshUnread(); // 알림 점도 같이 맞춘다. 실패하면 그대로 둔다
     } catch (_) {}
   }
 
@@ -571,8 +575,6 @@ class _HomeHero extends StatefulWidget {
 }
 
 class _HomeHeroState extends State<_HomeHero> {
-  bool _unread = true;
-
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 593,
@@ -638,23 +640,26 @@ class _HomeHeroState extends State<_HomeHero> {
                         _HeaderPill(label: pointsLabel(points)),
                   ),
                 ),
-                IconButton(
-                  tooltip: '알림',
-                  onPressed: () => Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => NotificationsScreen(
-                        unread: _unread,
-                        onRead: () => setState(() => _unread = false),
+                ValueListenableBuilder(
+                  valueListenable: unreadNotifier,
+                  builder: (context, unread, _) => IconButton(
+                    tooltip: '알림',
+                    onPressed: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => NotificationsScreen(
+                          unread: unread,
+                          onRead: () => unreadNotifier.value = false,
+                        ),
                       ),
                     ),
-                  ),
-                  icon: Badge(
-                    isLabelVisible: _unread,
-                    backgroundColor: AppTheme.primary,
-                    child: const Icon(
-                      Icons.notifications_none,
-                      color: AppTheme.primary,
+                    icon: Badge(
+                      isLabelVisible: unread,
+                      backgroundColor: AppTheme.primary,
+                      child: const Icon(
+                        Icons.notifications_none,
+                        color: AppTheme.primary,
+                      ),
                     ),
                   ),
                 ),

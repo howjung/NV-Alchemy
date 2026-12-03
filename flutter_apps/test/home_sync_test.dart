@@ -35,6 +35,7 @@ class _FakeServer {
   var down = false;
   Map<String, String>? tipQuery;
   String? foodQuery;
+  final notifications = <Map<String, Object?>>[];
   Map<String, Object?> streak = {
     'days': 0,
     'recordedToday': false,
@@ -87,6 +88,19 @@ class _FakeServer {
           'fat': 3.75,
         },
       ];
+    }
+    if (path == '/notifications' && request.method == 'GET') {
+      body = notifications;
+    }
+    if (request.method == 'DELETE' && path.startsWith('/notifications/')) {
+      notifications.removeWhere((n) => '/notifications/${n['id']}' == path);
+      body = <String, Object?>{};
+    }
+    if (path == '/notifications/read') {
+      for (final n in notifications) {
+        n['isRead'] = true;
+      }
+      body = <String, Object?>{};
     }
     if (path == '/meals' && request.method == 'GET') body = meals;
     if (path == '/meals' && request.method == 'POST') {
@@ -260,6 +274,81 @@ void main() {
         field.controller!.text,
     ];
     expect(fields, containsAllInOrder(['김치찌개', '122', '6', '8', '8']));
+  });
+
+  group('notifications', () {
+    Map<String, Object?> note(int id, String title, {bool isRead = false}) => {
+      'id': id,
+      'title': title,
+      'body': '오늘 아침 식단을 기록했어요',
+      // 한국 시간 오늘 낮 12시 = UTC 03:00
+      'createdAt': '${_day(todayKst())}T03:00:00.000Z',
+      'isRead': isRead,
+    };
+
+    Future<_FakeServer> openAlerts(
+      WidgetTester tester,
+      List<Map<String, Object?>> rows,
+    ) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final server = await _signIn(tester);
+      server.notifications.addAll(rows);
+      // 끊김 팝업이 알림 아이콘을 덮지 않게 이미 본 것으로 둔다.
+      (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
+      await _openHome(tester);
+      await tester.tap(find.byTooltip('알림'));
+      await tester.pumpAndSettle();
+      return server;
+    }
+
+    testWidgets('shows the server notifications grouped by day', (
+      tester,
+    ) async {
+      await openAlerts(tester, [note(1, '식단 기록으로 5P를 받았어요')]);
+
+      expect(find.text('오늘'), findsOneWidget);
+      expect(find.text('식단 기록으로 5P를 받았어요'), findsOneWidget);
+      expect(find.text('오후 12:00'), findsOneWidget);
+      // 예시 알림은 보이지 않는다.
+      expect(find.text('기록이 끊겨 물방울이 얼었어요'), findsNothing);
+    });
+
+    testWidgets('swiping deletes it on the server too', (tester) async {
+      final server = await openAlerts(tester, [note(1, '식단 기록으로 5P를 받았어요')]);
+
+      await tester.drag(find.text('식단 기록으로 5P를 받았어요'), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('DELETE /notifications/1'));
+      expect(server.notifications, isEmpty);
+      expect(find.text('아직 알림이 없어요'), findsOneWidget);
+    });
+
+    testWidgets('"모두 읽음" marks them read on the server', (tester) async {
+      final server = await openAlerts(tester, [note(1, '식단 기록으로 5P를 받았어요')]);
+
+      await tester.tap(find.text('모두 읽음'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('PATCH /notifications/read'));
+      expect(server.notifications.single['isRead'], true);
+    });
+
+    testWidgets('the home bell dot follows unread server notifications', (
+      tester,
+    ) async {
+      final server = await _signIn(tester);
+      server.notifications.add(note(1, '식단 기록으로 5P를 받았어요', isRead: true));
+      await _openHome(tester);
+
+      expect(unreadNotifier.value, false); // 모두 읽은 상태
+
+      server.notifications.add(note(2, '3일 연속 기록!'));
+      await refreshUnread();
+      expect(unreadNotifier.value, true);
+    });
   });
 
   group('photo analysis', () {

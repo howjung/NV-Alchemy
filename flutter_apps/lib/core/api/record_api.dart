@@ -160,6 +160,39 @@ Future<List<String>> analyzeFoodPhoto(String path) async {
   ];
 }
 
+/// 서버 알림 하나. 시각은 서버가 UTC로 준다.
+typedef AppNotification = ({
+  int id,
+  String title,
+  String body,
+  DateTime createdAt,
+  bool isRead,
+});
+
+/// 홈 알림 아이콘의 점. 로그인 전(예시 알림)은 켜 둔다.
+final unreadNotifier = ValueNotifier<bool>(true);
+
+Future<List<AppNotification>> fetchNotifications() async => [
+  for (final row in await send('GET', '/notifications') as List)
+    (
+      id: row['id'] as int,
+      title: row['title'] as String,
+      body: row['body'] as String,
+      createdAt: DateTime.parse(row['createdAt'] as String),
+      isRead: row['isRead'] as bool,
+    ),
+];
+
+/// 서버의 읽지 않은 알림이 있는지 보고 홈 점을 맞춘다.
+Future<void> refreshUnread() async =>
+    unreadNotifier.value = (await fetchNotifications()).any((n) => !n.isRead);
+
+Future<void> readAllNotifications() async =>
+    send('PATCH', '/notifications/read');
+
+Future<void> deleteNotification(int id) async =>
+    send('DELETE', '/notifications/$id');
+
 /// 홈 AI 한마디. 숫자(title)는 서버가 계산하고, 제안(body)은 Gemini가 쓴다.
 typedef AiTip = ({String title, String body});
 

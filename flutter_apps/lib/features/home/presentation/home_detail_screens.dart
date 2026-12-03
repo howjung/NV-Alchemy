@@ -18,6 +18,59 @@ const _alerts = [
   ('이전', '오늘 식단을 아직 기록하지 않았어요', '저녁 전에 한 끼만 담아도 돼요', '10월 19일'),
 ];
 
+// 화면에 그리는 알림 한 줄. icon은 home_alert_N.svg의 N, key는 지울 때 쓰는 이름표.
+typedef _Alert = ({
+  Object key,
+  int? id,
+  String group,
+  String title,
+  String body,
+  String time,
+  int icon,
+  bool unread,
+});
+
+// 로그인 전(개발자 지름길)에 보여 주는 예시 알림. 앞의 둘이 안 읽은 알림이다.
+final _examples = [
+  for (final (i, a) in _alerts.indexed)
+    (
+      key: 'example$i' as Object,
+      id: null,
+      group: a.$1,
+      title: a.$2,
+      body: a.$3,
+      time: a.$4,
+      icon: i,
+      unread: i < 2,
+    ),
+];
+
+// 서버 알림을 오늘/어제/이전으로 묶고 시각을 한국 시간으로 보여 준다.
+_Alert _fromServer(AppNotification n, DateTime today) {
+  final at = n.createdAt.toUtc().add(const Duration(hours: 9));
+  final days = today.difference(DateTime(at.year, at.month, at.day)).inDays;
+  final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
+  return (
+    key: n.id,
+    id: n.id,
+    group: days <= 0
+        ? '오늘'
+        : days == 1
+        ? '어제'
+        : '이전',
+    title: n.title,
+    body: n.body,
+    time: days <= 0
+        ? '${at.hour < 12 ? '오전' : '오후'} $hour:${at.minute.toString().padLeft(2, '0')}'
+        : days == 1
+        ? '어제'
+        : '${at.month}월 ${at.day}일',
+    // shortcut: 아이콘은 제목으로 고른다(0 포인트, 1 연속 기록). 알림 종류가 늘면 서버에 kind를 둔다
+    icon: n.title.contains('연속') ? 1 : 0,
+    unread: !n.isRead,
+  );
+}
+
 /// 연속 기록 끊김 안내 (Figma H7). "기록하러 가기"를 누르면 true.
 Future<bool> showFrozenPopup(BuildContext context) async =>
     await showDialog<bool>(
@@ -79,25 +132,93 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   late bool _unread = widget.unread;
-  // 남은 알림의 번호(_alerts 위치). 왼쪽으로 밀면 빠진다.
-  // shortcut: 예시 알림이라 화면을 다시 열면 돌아온다. 알림 API를 붙일 때 서버에서 삭제
-  final _shown = [for (var i = 0; i < _alerts.length; i++) i];
+  // 로그인하면 서버 알림, 아니면 예시 알림. 왼쪽으로 밀면 빠진다.
+  // shortcut: 예시 알림은 지워도 화면을 다시 열면 돌아온다
+  late List<_Alert> _shown = signedIn ? [] : [..._examples];
+  bool _loading = signedIn;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (signedIn) _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final today = todayKst();
+      final rows = await fetchNotifications();
+      if (!mounted) return;
+      setState(() {
+        _shown = [for (final n in rows) _fromServer(n, today)];
+        _unread = rows.any((n) => !n.isRead);
+        _loading = false;
+      });
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _readAll() async {
+    if (signedIn) {
+      try {
+        await readAllNotifications();
+      } on ApiException catch (e) {
+        if (mounted) showAppToast(context, e.message);
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() => _unread = false);
+    widget.onRead?.call();
+  }
+
+  Future<void> _delete(_Alert alert) async {
+    setState(() => _shown.remove(alert));
+    showAppToast(context, '알림을 삭제했어요');
+    final id = alert.id;
+    if (id == null) return;
+    try {
+      await deleteNotification(id);
+    } on ApiException {
+      if (!mounted) return;
+      showAppToast(context, '삭제하지 못했어요. 다시 시도해 주세요');
+      _load(); // 서버에 남은 알림을 다시 보여 준다
+    }
+  }
 
   @override
   Widget build(BuildContext context) => _DetailPage(
     title: '알림',
-    action: widget.empty || _shown.isEmpty
+    action: widget.empty || _loading || _error != null || _shown.isEmpty
         ? null
         : TextButton(
-            onPressed: _unread
-                ? () {
-                    setState(() => _unread = false);
-                    widget.onRead?.call();
-                  }
-                : null,
+            onPressed: _unread ? _readAll : null,
             child: const Text('모두 읽음'),
           ),
-    children: widget.empty || _shown.isEmpty
+    children: _loading
+        ? [
+            const SizedBox(height: 155),
+            const Center(child: CircularProgressIndicator()),
+          ]
+        : _error != null
+        ? [
+            const SizedBox(height: 155),
+            Center(child: Text(_error!, style: _detail)),
+            Center(
+              child: TextButton(onPressed: _load, child: const Text('다시 시도')),
+            ),
+          ]
+        : widget.empty || _shown.isEmpty
         ? [
             const SizedBox(height: 155),
             Center(
@@ -113,17 +234,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             const Center(child: Text('식단을 기록하면 여기에서 알려 드려요.', style: _detail)),
           ]
         : [
-            for (final (n, i) in _shown.indexed) ...[
-              if (n == 0 || _alerts[i].$1 != _alerts[_shown[n - 1]].$1)
+            for (final (n, a) in _shown.indexed) ...[
+              if (n == 0 || a.group != _shown[n - 1].group)
                 Padding(
                   padding: EdgeInsets.only(top: n == 0 ? 8 : 22, bottom: 8),
                   child: Text(
-                    _alerts[i].$1,
+                    a.group,
                     style: _detail.copyWith(fontWeight: FontWeight.bold),
                   ),
                 ),
               Dismissible(
-                key: ValueKey(i),
+                key: ValueKey(a.key),
                 direction: DismissDirection.endToStart,
                 background: Container(
                   alignment: Alignment.centerRight,
@@ -137,17 +258,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     ),
                   ),
                 ),
-                onDismissed: (_) {
-                  setState(() => _shown.remove(i));
-                  showAppToast(context, '알림을 삭제했어요');
-                },
+                onDismissed: (_) => _delete(a),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 15),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SvgPicture.asset(
-                        'assets/images/home_alert_$i.svg',
+                        'assets/images/home_alert_${a.icon}.svg',
                         width: 44,
                         height: 44,
                       ),
@@ -156,12 +274,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              _alerts[i].$2,
-                              style: _title.copyWith(fontSize: 14),
-                            ),
+                            Text(a.title, style: _title.copyWith(fontSize: 14)),
                             const SizedBox(height: 5),
-                            Text(_alerts[i].$3, style: _detail),
+                            Text(a.body, style: _detail),
                           ],
                         ),
                       ),
@@ -169,11 +284,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text(
-                            _alerts[i].$4,
-                            style: _detail.copyWith(fontSize: 11),
-                          ),
-                          if (_unread && i < 2) ...[
+                          Text(a.time, style: _detail.copyWith(fontSize: 11)),
+                          if (_unread && a.unread) ...[
                             const SizedBox(height: 8),
                             const Icon(
                               Icons.circle,
