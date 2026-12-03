@@ -1,4 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -92,5 +98,58 @@ export class AiService {
       this.logger.warn(`AI 한마디 실패: ${(e as Error).message}`); // 키는 로그에 남기지 않는다
       return null;
     }
+  }
+
+  /**
+   * 음식 사진 한 장을 보고 음식 이름과 1인분 영양 추정치를 돌려준다. 사진은 저장하지 않는다.
+   * 수치는 추정이라 앱이 "AI 추정치"로 보여 주고 사용자가 고치게 한다.
+   */
+  async analyzeFood(image: Buffer, mimeType: string) {
+    const key = this.config.get<string>('GEMINI_API_KEY');
+    if (!key) throw new ServiceUnavailableException('AI 분석을 쓸 수 없어요.');
+    const prompt =
+      '이 음식 사진을 분석해 JSON으로만 답해. 키: foodName(한국어 음식 이름), calories(kcal 정수), carbs(g), protein(g), fat(g). ' +
+      '사진에 보이는 1인분 추정치다. 음식이 아니면 foodName을 빈 문자열로 하고 나머지는 0으로 해.';
+    let text: string;
+    try {
+      const res = await fetch(URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ inline_data: { mime_type: mimeType, data: image.toString('base64') } }, { text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) throw new Error(`Gemini ${res.status}`);
+      const data = (await res.json()) as {
+        candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+      };
+      text = (data.candidates?.[0]?.content?.parts ?? [])
+        .filter((p) => !p.thought)
+        .map((p) => p.text ?? '')
+        .join('');
+    } catch (e) {
+      this.logger.warn(`사진 분석 실패: ${(e as Error).message}`); // 키·사진은 로그에 남기지 않는다
+      throw new BadGatewayException('사진을 분석하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    }
+
+    // 모델 답은 믿지 않고 형식을 검사한다(숫자가 아니거나 음수면 0)
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      // 아래에서 "알아보지 못했어요"로 처리한다
+    }
+    const foodName = typeof parsed.foodName === 'string' ? parsed.foodName.trim().slice(0, 50) : '';
+    if (!foodName) throw new UnprocessableEntityException('음식을 알아보지 못했어요. 직접 입력해 주세요.');
+    const whole = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+    return {
+      foodName,
+      calories: whole(parsed.calories),
+      carbs: whole(parsed.carbs),
+      protein: whole(parsed.protein),
+      fat: whole(parsed.fat),
+    };
   }
 }
