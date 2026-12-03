@@ -123,7 +123,21 @@ export class AiService {
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           contents: [{ parts: [{ inline_data: { mime_type: mimeType, data: image.toString('base64') } }, { text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' },
+          generationConfig: {
+            responseMimeType: 'application/json',
+            // 상대 협업자(kiminzae) 방식에서 가져온 응답 형식 고정. 값 검사는 아래에서 그대로 한다
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                foodName: { type: 'STRING' },
+                calories: { type: 'INTEGER' },
+                carbs: { type: 'NUMBER' },
+                protein: { type: 'NUMBER' },
+                fat: { type: 'NUMBER' },
+              },
+              required: ['foodName', 'calories', 'carbs', 'protein', 'fat'],
+            },
+          },
         }),
         signal: AbortSignal.timeout(20_000),
       });

@@ -1,7 +1,8 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { UserId } from '../auth/user-id.decorator';
 import { CreateMealDto } from './dto/create-meal.dto';
 import { UpdateMealDto } from './dto/update-meal.dto';
+import { FindMealsQueryDto } from './dto/find-meals-query.dto';
 import { MealsService } from './meals.service';
 
 @Controller('meals')
@@ -14,8 +15,8 @@ export class MealsController {
   }
 
   @Get()
-  findAll(@UserId() userId: number) {
-    return this.meals.findAll(userId);
+  findAll(@UserId() userId: number, @Query() query: FindMealsQueryDto) {
+    return this.meals.findAll(userId, query.recordedDate);
   }
 
   @Get(':id')

@@ -47,8 +47,8 @@ export class MealsService {
     await m.save(Notification, notes.map((note) => m.create(Notification, { ...note, userId })));
   }
 
-  findAll(userId: number) {
-    return this.meals.find({ where: { userId }, order: { recordedDate: 'ASC', id: 'ASC' } });
+  findAll(userId: number, recordedDate?: string) {
+    return this.meals.find({ where: { userId, ...(recordedDate && { recordedDate }) }, order: { recordedDate: 'ASC', id: 'ASC' } });
   }
 
   async findOne(userId: number, id: number) {
