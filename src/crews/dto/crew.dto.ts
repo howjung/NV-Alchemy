@@ -16,8 +16,17 @@ export class CreateCrewDto {
   maxMembers?: number; // 기본 5명
 }
 
-// 고칠 수 있는 것은 최대 인원뿐이다(PRD: 현재 가입 인원보다 작게는 못 줄인다)
+// 크루장이 이름·목표·소개·최대 인원을 고친다. 보낸 항목만 바뀐다(최대 인원은 현재 가입 인원보다 작게 못 줄인다)
 export class UpdateCrewDto {
-  @IsInt(SIZE) @Min(2, SIZE) @Max(20, SIZE)
-  maxMembers: number;
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(20)
+  name?: string;
+
+  @IsOptional() @IsString() @MaxLength(40)
+  goal?: string;
+
+  @IsOptional() @IsString() @MaxLength(100)
+  intro?: string;
+
+  @IsOptional() @IsInt(SIZE) @Min(2, SIZE) @Max(20, SIZE)
+  maxMembers?: number;
 }

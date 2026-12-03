@@ -17,6 +17,12 @@ export class NotificationsService {
     return this.repo.update({ userId, isRead: false }, { isRead: true });
   }
 
+  // 알림 하나를 읽음으로. 남의 알림은 404
+  async read(userId: number, id: number) {
+    const { affected } = await this.repo.update({ id, userId }, { isRead: true });
+    if (!affected) throw new NotFoundException('알림을 찾을 수 없어요.');
+  }
+
   // 남의 알림은 "없는 것"처럼 404
   async remove(userId: number, id: number) {
     const { affected } = await this.repo.delete({ id, userId });

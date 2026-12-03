@@ -18,6 +18,10 @@ export class Notification {
   @Column({ default: false })
   isRead: boolean;
 
+  // 알림을 누르면 갈 곳: 'crew/applicants' | 'crew' | 'crew/explore' | 'post/<id>'. 없으면 이동하지 않는다
+  @Column({ type: 'varchar', nullable: true })
+  link: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 }

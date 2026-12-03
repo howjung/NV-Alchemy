@@ -1,6 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { rewardCertification } from '../crews/crew-reward';
+import { Crew } from '../crews/entities/crew.entity';
+import { Notification } from '../notifications/entities/notification.entity';
 import { User } from '../users/entities/user.entity';
 import { CreateCommentDto, CreatePostDto, UpdatePostDto } from './dto/post.dto';
 import { PostComment } from './entities/post-comment.entity';
@@ -14,7 +17,15 @@ export class PostsService {
     @InjectRepository(PostLike) private likes: Repository<PostLike>,
     @InjectRepository(PostComment) private comments: Repository<PostComment>,
     @InjectRepository(User) private users: Repository<User>,
+    @InjectRepository(Notification) private notes: Repository<Notification>,
   ) {}
+
+  // 글쓴이에게 반응 알림을 남긴다. 내 글에 내가 반응한 경우는 알리지 않는다
+  private async notify(post: Post, userId: number, title: string, body: (nickname: string) => string) {
+    if (post.userId === userId) return;
+    const me = await this.users.findOneByOrFail({ id: userId });
+    await this.notes.save(this.notes.create({ userId: post.userId, title, body: body(me.nickname), link: `post/${post.id}` }));
+  }
 
   // 내가 볼 수 있는 글: 모두에게 공개된 글 + 내 글(비공개·크루만 공개 포함)
   // + 같은 크루 멤버가 "크루만 공개"로 올린 글
@@ -65,8 +76,12 @@ export class PostsService {
       this.users.findBy({ id: In([...new Set(posts.map((p) => p.userId))]) }),
     ]);
     const nickname = new Map(authors.map((u) => [u.id, u.nickname]));
+    const crewIds = [...new Set(posts.map((p) => p.crewId).filter((id) => id !== null))];
+    const crews = crewIds.length ? await this.posts.manager.findBy(Crew, { id: In(crewIds) }) : [];
+    const crewName = new Map(crews.map((c) => [c.id, c.name]));
     return posts.map((p) => ({
       ...p,
+      crewName: p.crewId === null ? null : (crewName.get(p.crewId) ?? null), // 크루 인증 글 표시용
       author: nickname.get(p.userId) ?? '알 수 없음',
       mine: p.userId === userId,
       likes: likes.filter((l) => l.postId === p.id).length,
@@ -83,7 +98,12 @@ export class PostsService {
       throw new BadRequestException('크루에 가입한 뒤에 쓸 수 있어요.');
     }
     const inCrew = crew || dto.visibility === '크루만 공개';
-    return this.posts.save(this.posts.create({ ...dto, crew, crewId: inCrew ? crewId : null, userId }));
+    const saved = await this.posts.save(this.posts.create({ ...dto, crew, crewId: inCrew ? crewId : null, userId }));
+    if (crew && crewId) {
+      // 리워드 지급이 실패해도 글은 올라가야 한다. 다음 인증 때 빠진 보상(전원·연속)은 다시 판정된다
+      await rewardCertification(this.posts.manager, userId, crewId).catch((e) => console.error('크루 리워드 실패', e));
+    }
+    return saved;
   }
 
   async update(userId: number, id: number, dto: UpdatePostDto) {
@@ -129,10 +149,13 @@ export class PostsService {
 
   // 좋아요는 눌렀다 다시 누르면 취소(PRD 4.5)
   async toggleLike(userId: number, id: number) {
-    await this.findVisible(userId, id);
+    const post = await this.findVisible(userId, id);
     const mine = await this.likes.findOneBy({ postId: id, userId });
     if (mine) await this.likes.delete({ id: mine.id });
-    else await this.likes.save(this.likes.create({ postId: id, userId }));
+    else {
+      await this.likes.save(this.likes.create({ postId: id, userId }));
+      await this.notify(post, userId, '좋아요', (n) => `${n}님이 내 게시물을 좋아해요.`); // 취소할 때는 알리지 않는다
+    }
     return { liked: !mine, likes: await this.likes.countBy({ postId: id }) };
   }
 
@@ -142,12 +165,20 @@ export class PostsService {
     return rows.map(({ id, author, text, createdAt }) => ({ id, author, text, createdAt }));
   }
 
+  // shortcut: 불꽃은 저장하지 않고 알림만 보낸다(1회 제한은 앱이 기억). 불꽃 수를 보여 줘야 하면 테이블 추가
+  async sendFlame(userId: number, id: number) {
+    const post = await this.findVisible(userId, id);
+    await this.notify(post, userId, '불꽃', (n) => `${n}님이 내 게시물에 불꽃을 보냈어요.`);
+    return {};
+  }
+
   async addComment(userId: number, id: number, dto: CreateCommentDto) {
-    await this.findVisible(userId, id);
+    const post = await this.findVisible(userId, id);
     const text = dto.text.trim();
     if (!text) throw new BadRequestException('댓글 내용을 입력해 주세요.'); // 공백만 보낸 경우
     const me = await this.users.findOneByOrFail({ id: userId });
     const saved = await this.comments.save(this.comments.create({ postId: id, userId, author: me.nickname, text }));
+    await this.notify(post, userId, '댓글', (n) => `${n}님이 댓글을 남겼어요: ${text.slice(0, 30)}`);
     return { id: saved.id, author: saved.author, text: saved.text, createdAt: saved.createdAt };
   }
 }

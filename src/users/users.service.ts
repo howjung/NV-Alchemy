@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { dissolveCrew, leaveCrew } from '../crews/crew-ops';
 import { CrewApplication } from '../crews/entities/crew-application.entity';
+import { CrewReward } from '../crews/entities/crew-reward.entity';
 import { Meal } from '../meals/entities/meal.entity';
 import { Notification } from '../notifications/entities/notification.entity';
 import { PostComment } from '../posts/entities/post-comment.entity';
@@ -69,6 +70,7 @@ export class UsersService {
       await m.delete(PostLike, { userId: id });
       await m.delete(PostComment, { userId: id });
       await m.delete(Notification, { userId: id });
+      await m.delete(CrewReward, { userId: id });
       await m.delete(Weight, { userId: id });
       await m.delete(Meal, { userId: id });
       await m.delete(RecordDay, { userId: id });

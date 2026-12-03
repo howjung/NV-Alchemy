@@ -1,5 +1,6 @@
 import { EntityManager } from 'typeorm';
 import { Post } from '../posts/entities/post.entity';
+import { Notification } from '../notifications/entities/notification.entity';
 import { User } from '../users/entities/user.entity';
 import { Crew } from './entities/crew.entity';
 import { CrewApplication } from './entities/crew-application.entity';
@@ -18,6 +19,12 @@ export async function leaveCrew(m: EntityManager, userId: number, crewId: number
 }
 
 export async function dissolveCrew(m: EntityManager, crewId: number) {
+  // 크루장이 삭제(또는 탈퇴)하면 남은 크루원에게 알린다
+  const crew = await m.findOneBy(Crew, { id: crewId });
+  const members = await m.findBy(User, { crewId, role: 'MEMBER' });
+  await m.save(Notification, members.map((u) => m.create(Notification, {
+    userId: u.id, title: '크루 삭제', body: `'${crew?.name ?? '크루'}' 크루가 삭제됐어요.`, link: 'crew/explore',
+  })));
   await detachPosts(m, crewId);
   await m.update(User, { crewId }, { crewId: null, role: 'MEMBER' });
   await m.delete(CrewApplication, { crewId });

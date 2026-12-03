@@ -26,7 +26,8 @@ describe('게시물', () => {
   };
   const comments = { save: jest.fn(), create: jest.fn() };
   const users = { findOneByOrFail: jest.fn(async () => ({ nickname: '테스터' })) };
-  const service = new PostsService(posts as never, likes as never, comments as never, users as never);
+  const notes = { save: jest.fn(async (v: unknown) => v), create: jest.fn((v: unknown) => v) };
+  const service = new PostsService(posts as never, likes as never, comments as never, users as never, notes as never);
 
   beforeEach(() => jest.clearAllMocks());
 
@@ -40,6 +41,7 @@ describe('게시물', () => {
 
   it('남의 공개 글에는 좋아요를 누를 수 있지만 비공개 글은 없는 글처럼 막힌다', async () => {
     await expect(service.toggleLike(2, 10)).resolves.toEqual({ liked: true, likes: 1 });
+    expect(notes.save).toHaveBeenCalledWith(expect.objectContaining({ userId: 1, title: '좋아요', link: 'post/10' }));
     await expect(service.toggleLike(2, 11)).rejects.toThrow(NotFoundException);
     expect(likes.save).toHaveBeenCalledTimes(1);
   });
@@ -63,5 +65,18 @@ describe('게시물', () => {
   it('남의 글에는 사진을 올릴 수 없고, 비공개 글의 사진은 남이 볼 수 없다', async () => {
     await expect(service.setPhoto(2, 10, Buffer.from([1]))).rejects.toThrow(NotFoundException);
     await expect(service.getPhoto(2, 11)).rejects.toThrow(NotFoundException);
+  });
+
+  it('내 글에 내가 반응하면 알림을 만들지 않는다', async () => {
+    await service.toggleLike(1, 10);
+    await service.sendFlame(1, 10);
+    expect(notes.save).not.toHaveBeenCalled();
+  });
+
+  it('불꽃은 글쓴이에게 알림만 보낸다', async () => {
+    await expect(service.sendFlame(2, 10)).resolves.toEqual({});
+    expect(notes.save).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 1, body: '테스터님이 내 게시물에 불꽃을 보냈어요.' }),
+    );
   });
 });

@@ -6,6 +6,7 @@ import { DataSource, ILike, In, Repository } from 'typeorm';
 import { Notification } from '../notifications/entities/notification.entity';
 import { User } from '../users/entities/user.entity';
 import { dissolveCrew, leaveCrew } from './crew-ops';
+import { certification, weekReward } from './crew-reward';
 import { CreateCrewDto, UpdateCrewDto } from './dto/crew.dto';
 import { CrewApplication } from './entities/crew-application.entity';
 import { Crew } from './entities/crew.entity';
@@ -71,9 +72,13 @@ export class CrewsService {
     const crew = me.crewId ? await this.crews.findOneBy({ id: me.crewId }) : null;
     const app = await this.applications.findOneBy({ userId });
     const appliedCrew = app ? await this.crews.findOneBy({ id: app.crewId }) : null;
+    const cert = crew ? await certification(this.dataSource.manager, crew.id) : null;
     return {
       crew: crew ? await this.view(crew) : null,
       role: crew ? me.role : null,
+      streak: cert?.streak ?? 0, // 크루와 함께 연속 N일
+      certifiedToday: cert?.certifiedToday ?? [], // 오늘 크루 인증한 크루원 userId
+      weekReward: crew ? await weekReward(this.dataSource.manager, userId) : 0, // 이번 주 크루 리워드(최대 300P)
       applied: appliedCrew ? { id: appliedCrew.id, name: appliedCrew.name } : null,
     };
   }
@@ -94,6 +99,7 @@ export class CrewsService {
     if (leader) {
       await this.notes.save(this.notes.create({
         userId: leader.id, title: '크루 가입 신청', body: `${me.nickname}님이 '${crew.name}' 가입을 신청했어요.`,
+        link: 'crew/applicants',
       }));
     }
     return {};
@@ -127,7 +133,7 @@ export class CrewsService {
       await m.update(User, { id: applicantId }, { crewId, role: 'MEMBER' });
       await m.delete(CrewApplication, { userId: applicantId });
       await m.save(Notification, m.create(Notification, {
-        userId: applicantId, title: '크루 가입 수락', body: `'${crew.name}' 크루에 가입했어요.`,
+        userId: applicantId, title: '크루 가입 수락', body: `'${crew.name}' 크루에 가입했어요.`, link: 'crew',
       }));
       return {};
     });
@@ -141,6 +147,7 @@ export class CrewsService {
     const crew = await this.crews.findOneByOrFail({ id: crewId });
     await this.notes.save(this.notes.create({
       userId: applicantId, title: '크루 가입 거절', body: `'${crew.name}' 가입 신청이 거절됐어요.`,
+      link: 'crew/explore',
     }));
     return {};
   }
@@ -162,6 +169,10 @@ export class CrewsService {
         throw new NotFoundException('크루원을 찾을 수 없어요.');
       }
       await leaveCrew(m, targetId, crewId);
+      const crew = await m.findOneByOrFail(Crew, { id: crewId });
+      await m.save(Notification, m.create(Notification, {
+        userId: targetId, title: '크루 추방', body: `'${crew.name}' 크루에서 내보내졌어요.`, link: 'crew/explore',
+      }));
       return {};
     });
   }
@@ -169,10 +180,12 @@ export class CrewsService {
   async update(userId: number, dto: UpdateCrewDto) {
     const crewId = await this.leaderOf(userId);
     const members = await this.users.countBy({ crewId });
-    if (dto.maxMembers < members) {
+    if (dto.maxMembers !== undefined && dto.maxMembers < members) {
       throw new BadRequestException(`현재 가입 인원(${members}명)보다 작게 줄일 수 없어요.`);
     }
-    await this.crews.update({ id: crewId }, { maxMembers: dto.maxMembers });
+    const name = dto.name?.trim();
+    if (dto.name !== undefined && !name) throw new BadRequestException('크루 이름을 입력해 주세요.');
+    await this.crews.update({ id: crewId }, { ...dto, ...(name ? { name } : {}) });
     return this.view(await this.crews.findOneByOrFail({ id: crewId }));
   }
 

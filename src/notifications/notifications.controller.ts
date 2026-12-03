@@ -18,6 +18,12 @@ export class NotificationsController {
     return {};
   }
 
+  @Patch(':id/read') // PATCH /notifications/3/read: 하나만 읽음(알림을 눌렀을 때)
+  async read(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
+    await this.notifications.read(userId, id);
+    return {};
+  }
+
   @Delete(':id') // DELETE /notifications/3
   async remove(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
     await this.notifications.remove(userId, id);

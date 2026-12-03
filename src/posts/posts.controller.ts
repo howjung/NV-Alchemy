@@ -56,6 +56,11 @@ export class PostsController {
     return this.posts.remove(userId, id);
   }
 
+  @Post(':id/flame') // 불꽃 보내기: 글쓴이에게 알림만 간다
+  flame(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.posts.sendFlame(userId, id);
+  }
+
   @Post(':id/like') // 좋아요 토글
   like(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
     return this.posts.toggleLike(userId, id);
