@@ -37,10 +37,15 @@ final userProfile = Map<String, String>.of(_seedProfile);
 String numText(double v) => v % 1 == 0 ? v.toInt().toString() : v.toString();
 
 final userAlerts = [true, true, true];
+
+/// 날짜별 식단 기록(끼니 → [음식명, 칼로리, 탄, 단, 지]). 홈이 채우고, 게시물 작성이 오늘 기록을 불러올 때 읽는다.
+final recordedMeals =
+    <DateTime, Map<String, ({String type, List<String> values})>>{};
 var hasSubscription = false;
 
 /// 처음 상태로 되돌린다(테스트·로그아웃에서 쓴다).
 void resetUserData() {
+  recordedMeals.clear();
   userAddresses
     ..clear()
     ..add(List.of(_seedAddress));

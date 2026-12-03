@@ -103,10 +103,10 @@ void main() {
   test('failed account deletion keeps the token', () async {
     SharedPreferences.setMockInitialValues({tokenKey: 't'});
     apiClient = MockClient((_) async => throw http.ClientException('down'));
-    await expectLater(deleteAccount(), throwsA(isA<ApiException>()));
+    await expectLater(deleteAccount('abcd1234'), throwsA(isA<ApiException>()));
     expect(await token(), 't');
     apiClient = MockClient((_) async => _json({'deleted': true}));
-    await deleteAccount();
+    await deleteAccount('abcd1234');
     expect(await token(), isNull);
   });
 }

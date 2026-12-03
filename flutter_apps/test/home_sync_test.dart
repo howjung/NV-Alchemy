@@ -111,6 +111,7 @@ class _FakeServer {
           'carbs': 2.98,
           'protein': 3.77,
           'fat': 3.75,
+          'serving': 400,
         },
       ];
     }
@@ -139,6 +140,14 @@ class _FakeServer {
       crews.first['status'] = null;
       mine = {'crew': null, 'role': null, 'applied': null};
       return _json({}, 200);
+    }
+    if (RegExp(r'^/crews/\d+$').hasMatch(path) && request.method == 'GET') {
+      body = {
+        ...crews.first,
+        'leader': '대장',
+        'streak': 3,
+        'photoPostIds': <int>[],
+      };
     }
     if (RegExp(r'^/crews/\d+/apply$').hasMatch(path)) {
       final crew = crews.first;
@@ -370,8 +379,10 @@ void main() {
     await tester.tap(find.text('음식 DB에서 찾기'));
     await tester.pumpAndSettle();
     expect(server.foodQuery, '');
+    // 처음에는 1인분(400g) 기준으로 보여 준다
+    expect(find.textContaining('1인분 400g · 244kcal'), findsOneWidget);
     // 먹은 양 200g이면 100g당 값의 두 배(61 -> 122)
-    await tester.enterText(find.widgetWithText(TextField, '100'), '200');
+    await tester.enterText(find.widgetWithText(TextField, '1인분'), '200');
     await tester.pump();
     expect(find.textContaining('200g · 122kcal'), findsOneWidget);
     await tester.tap(find.text('김치찌개'));
@@ -602,6 +613,37 @@ void main() {
 
       expect(server.calls, contains('DELETE /crews/me/application'));
       expect(find.text('참가 신청'), findsOneWidget);
+    });
+
+    testWidgets('tapping a crew shows a preview and can apply from it', (
+      tester,
+    ) async {
+      final server = await openSocial(
+        tester,
+        [],
+        view: SocialView.explore,
+        crews: [
+          {
+            'id': 5,
+            'name': '칼로리 컷어스',
+            'goal': '-5kg',
+            'intro': '같이 빼요',
+            'maxMembers': 5,
+            'members': 3,
+            'status': null,
+          },
+        ],
+      );
+
+      await tester.tap(find.text('칼로리 컷어스'));
+      await tester.pumpAndSettle();
+      expect(server.calls, contains('GET /crews/5'));
+      expect(find.text('크루장 대장 · 3/5명'), findsOneWidget);
+      expect(find.text('전원 인증 3일 연속'), findsOneWidget);
+
+      await tester.tap(find.text('참가 신청'));
+      await tester.pumpAndSettle();
+      expect(server.calls, contains('POST /crews/5/apply'));
     });
 
     testWidgets('creating a crew saves it and I become the leader', (

@@ -27,6 +27,7 @@ import 'home_hero_state.dart';
 
 class HomeDashboardScreen extends StatelessWidget {
   const HomeDashboardScreen({super.key});
+
   @override
   Widget build(BuildContext context) => const MainShell();
 }
@@ -60,13 +61,16 @@ class _MainShellState extends State<MainShell> {
     if (!_online) _today: _metrics.weight,
   };
 
-  late final _mealsByDate = <DateTime, Map<String, HomeMeal>>{
-    if (!_online)
-      _today: {
-        '아침': (type: '아침', values: ['그릭 요거트 & 사과', '320', '40', '18', '6']),
-        '점심': (type: '점심', values: ['현미곤약밥 & 소불고기', '620', '70', '35', '18']),
-      },
-  };
+  // 게시물 작성 화면도 같은 기록을 읽도록 전역 맵을 그대로 쓴다
+  late final _mealsByDate = recordedMeals
+    ..clear()
+    ..addAll({
+      if (!_online)
+        _today: {
+          '아침': (type: '아침', values: ['그릭 요거트 & 사과', '320', '40', '18', '6']),
+          '점심': (type: '점심', values: ['현미곤약밥 & 소불고기', '620', '70', '35', '18']),
+        },
+    });
 
   var _mealIds = <MealSlot, List<int>>{};
   late Streak? _streak = _online
@@ -324,6 +328,18 @@ class _MainShellState extends State<MainShell> {
   bool _shoppingCatalog = true;
   int _profileOrderRequests = 0;
   bool _ordersFromProfile = false;
+
+  /// 최근 7일(오늘 포함) 중 식단을 기록한 날의 하루 칼로리 합.
+  List<int> _weekCalories() => [
+    for (var i = 0; i < 7; i++)
+      if (_mealsByDate[DateUtils.addDaysToDate(_today, -i)] case final meals?
+          when meals.isNotEmpty)
+        meals.values.fold(
+          0,
+          (sum, m) => sum + (int.tryParse(m.values[1]) ?? 0),
+        ),
+  ];
+
   @override
   Widget build(BuildContext context) => AppScreenFrame(
     figmaName: 'Antifreeze 메인',
@@ -382,6 +398,7 @@ class _MainShellState extends State<MainShell> {
               ProfileTab(
                 weights: _online ? _weights : null,
                 today: _today,
+                dayCalories: _online ? _weekCalories() : null,
                 onOrders: () => setState(() {
                   _profileOrderRequests++;
                   _ordersFromProfile = true;

@@ -125,6 +125,9 @@ typedef Food = ({
   double carbs,
   double protein,
   double fat,
+
+  /// 1인분 양(g 또는 ml). 식약처 DB의 식품중량.
+  double serving,
 });
 
 /// 이름에 [query]가 들어간 음식(서버가 최대 20개). 비우면 이름순 앞쪽을 준다.
@@ -140,6 +143,7 @@ Future<List<Food>> searchFoods(String query) async => [
       carbs: (row['carbs'] as num).toDouble(),
       protein: (row['protein'] as num).toDouble(),
       fat: (row['fat'] as num).toDouble(),
+      serving: (row['serving'] as num? ?? 100).toDouble(),
     ),
 ];
 

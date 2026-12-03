@@ -190,11 +190,12 @@ Future<void> changePassword(String current, String next) async => send(
 );
 
 /// 서버 계정을 삭제한다. 실패하면 예외를 던지고 토큰을 남긴다.
-Future<void> deleteAccount() async {
+/// 서버가 [password]로 본인 확인을 한 뒤 지운다.
+Future<void> deleteAccount(String password) async {
   // 로그인 없이 들어온 경우(개발용 지름길)에는 지울 서버 계정이 없다.
   if ((await SharedPreferences.getInstance()).getString(tokenKey) == null) {
     return;
   }
-  await send('DELETE', '/users/me');
+  await send('DELETE', '/users/me', {'password': password});
   await logout();
 }

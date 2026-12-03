@@ -134,3 +134,29 @@ Future<void> acceptApplicant(int userId) async =>
 
 Future<void> rejectApplicant(int userId) async =>
     send('DELETE', '/crews/me/applicants/$userId');
+
+/// 가입 전 크루 미리보기. photoPostIds는 최근 공개 인증 글(사진은 `/posts/:id/photo`).
+typedef CrewPreview = ({
+  String name,
+  String goal,
+  String intro,
+  int members,
+  int maxMembers,
+  String? leader,
+  int streak,
+  List<int> photoPostIds,
+});
+
+Future<CrewPreview> fetchCrewPreview(int id) async {
+  final row = await send('GET', '/crews/$id') as Map<String, dynamic>;
+  return (
+    name: row['name'] as String,
+    goal: row['goal'] as String? ?? '',
+    intro: row['intro'] as String? ?? '',
+    members: row['members'] as int,
+    maxMembers: row['maxMembers'] as int,
+    leader: row['leader'] as String?,
+    streak: row['streak'] as int? ?? 0,
+    photoPostIds: [for (final id in row['photoPostIds'] as List) id as int],
+  );
+}

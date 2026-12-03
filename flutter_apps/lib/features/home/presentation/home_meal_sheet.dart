@@ -350,7 +350,8 @@ class _FoodSearchSheet extends StatefulWidget {
 
 class _FoodSearchSheetState extends State<_FoodSearchSheet> {
   final _query = TextEditingController();
-  final _amount = TextEditingController(text: '100');
+  // 비워 두면 음식마다 1인분으로 계산한다
+  final _amount = TextEditingController();
   List<Food>? _foods; // null이면 아직 못 받았다
   String? _error;
   var _request = 0; // 늦게 온 이전 검색 결과를 버리기 위한 번호
@@ -379,7 +380,7 @@ class _FoodSearchSheetState extends State<_FoodSearchSheet> {
     }
   }
 
-  Widget _body(int amount) {
+  Widget _body(int? typed) {
     final error = _error;
     if (error != null) {
       return Center(
@@ -402,30 +403,31 @@ class _FoodSearchSheetState extends State<_FoodSearchSheet> {
     return ListView(
       children: [
         for (final food in foods)
-          ListTile(
-            enabled: amount > 0,
-            title: Text(food.name),
-            subtitle: Text(
-              '$amount${food.unit} · ${_scaled(food.calories, amount)}kcal · '
-              '탄 ${_scaled(food.carbs, amount)}g · '
-              '단 ${_scaled(food.protein, amount)}g · '
-              '지 ${_scaled(food.fat, amount)}g',
+          if (typed ?? food.serving.round() case final amount)
+            ListTile(
+              enabled: amount > 0,
+              title: Text(food.name),
+              subtitle: Text(
+                '${typed == null ? '1인분 ' : ''}$amount${food.unit} · ${_scaled(food.calories, amount)}kcal · '
+                '탄 ${_scaled(food.carbs, amount)}g · '
+                '단 ${_scaled(food.protein, amount)}g · '
+                '지 ${_scaled(food.fat, amount)}g',
+              ),
+              onTap: () => Navigator.pop(context, [
+                food.name,
+                _scaled(food.calories, amount),
+                _scaled(food.carbs, amount),
+                _scaled(food.protein, amount),
+                _scaled(food.fat, amount),
+              ]),
             ),
-            onTap: () => Navigator.pop(context, [
-              food.name,
-              _scaled(food.calories, amount),
-              _scaled(food.carbs, amount),
-              _scaled(food.protein, amount),
-              _scaled(food.fat, amount),
-            ]),
-          ),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final amount = int.tryParse(_amount.text) ?? 0;
+    final typed = int.tryParse(_amount.text);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         16,
@@ -472,13 +474,14 @@ class _FoodSearchSheetState extends State<_FoodSearchSheet> {
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       suffixText: 'g(ml)',
-                      errorText: amount > 0 ? null : '1 이상 입력해 주세요',
+                      hintText: '1인분',
+                      errorText: typed == 0 ? '1 이상 입력해 주세요' : null,
                     ),
                   ),
                 ),
               ],
             ),
-            Expanded(child: _body(amount)),
+            Expanded(child: _body(typed)),
             // 공공데이터 출처 표시
             const Padding(
               padding: EdgeInsets.only(top: 8),

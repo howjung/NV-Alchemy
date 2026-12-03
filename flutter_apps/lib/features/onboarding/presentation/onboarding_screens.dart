@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart';
 import '../../../core/navigation/app_routes.dart';
+import '../../../core/state/body_metrics.dart';
 import '../../../core/state/input_rules.dart';
 import '../../../core/state/user_data.dart';
 import '../../../core/theme/app_theme.dart';
@@ -39,6 +40,8 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen> {
     final nickname = _nickname.text.trim();
     final male = _gender == 0;
     setState(() => _busy = true);
+    // 이 기기에 남은 이전 계정의 프로필·배송지·카드를 지운다. 가입 응답(이메일 등)이 덮이지 않게 가입보다 먼저
+    resetUserData();
     try {
       if (ModalRoute.of(context)?.settings.arguments
           case final Account account) {
@@ -50,7 +53,6 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen> {
         );
       }
       if (!mounted) return;
-      resetUserData(); // 이 기기에 남은 이전 계정의 프로필·배송지·카드를 지운다
       userProfile
         ..['name'] = nickname
         ..['gender'] = male ? '남성' : '여성'
@@ -143,7 +145,7 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen> {
       children: [
         ScreenTopBar(
           title: '',
-          step: '1 / 3',
+          step: '1 / 2',
           backLabel: '가입',
           onBack: () => Navigator.pop(context),
         ),
@@ -317,12 +319,21 @@ class _BodyGoalOnboardingScreenState extends State<BodyGoalOnboardingScreen> {
     final height = _height.text.trim();
     final current = _current.text.trim();
     final goal = _goal.text.trim();
+    userProfile
+      ..['height'] = height
+      ..['weight'] = current
+      ..['startWeight'] = current
+      ..['goal'] = goal
+      ..['activity'] = ['비활동적', '보통 활동', '활동적'][_activity];
+    // 목표 칼로리는 방금 입력한 키·체중·활동량으로 계산한 권장값에서 시작한다
+    userProfile['calories'] = '$recommendedCalories';
     if (signedIn) {
       setState(() => _busy = true);
       try {
         await updateProfile({
           'heightCm': double.parse(height),
           'targetWeight': double.parse(goal),
+          'dailyCalorieGoal': recommendedCalories,
         });
         await saveWeightRecord(todayKst(), double.parse(current));
       } on ApiException catch (e) {
@@ -333,11 +344,6 @@ class _BodyGoalOnboardingScreenState extends State<BodyGoalOnboardingScreen> {
       }
     }
     if (!mounted) return;
-    userProfile
-      ..['height'] = height
-      ..['weight'] = current
-      ..['goal'] = goal
-      ..['activity'] = ['비활동적', '보통 활동', '활동적'][_activity];
     Navigator.pushNamedAndRemoveUntil(context, AppRoutes.home, (_) => false);
   }
 
@@ -373,7 +379,7 @@ class _BodyGoalOnboardingScreenState extends State<BodyGoalOnboardingScreen> {
       children: [
         ScreenTopBar(
           title: '',
-          step: '2 / 3',
+          step: '2 / 2',
           backLabel: '이전',
           onBack: () => Navigator.pop(context),
         ),

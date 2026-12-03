@@ -123,6 +123,7 @@ class ProfileTab extends StatefulWidget {
     this.onOrders,
     this.weights,
     this.today,
+    this.dayCalories,
     super.key,
   });
   final ProfileView? initialView;
@@ -130,6 +131,9 @@ class ProfileTab extends StatefulWidget {
   // 서버 체중 기록. null이면(로그인 전) Figma 예시 그래프를 보여 준다.
   final Map<DateTime, double>? weights;
   final DateTime? today;
+
+  /// 최근 7일 중 식단을 기록한 날의 하루 섭취 칼로리. null이면(로그인 전) 예시 값.
+  final List<int>? dayCalories;
 
   @override
   State<ProfileTab> createState() => _ProfileTabState();
@@ -803,6 +807,10 @@ class _ProfileTabState extends State<ProfileTab> {
     final energy = [macros.carbs * 4, macros.protein * 4, macros.fat * 9];
     final total = energy.fold(0, (a, b) => a + b);
     final kcal = calorieGoal;
+    final days = widget.dayCalories ?? const [677];
+    final average = days.isEmpty
+        ? null
+        : (days.reduce((a, b) => a + b) / days.length).round();
     return _page(
       context,
       '프로필',
@@ -1031,9 +1039,11 @@ class _ProfileTabState extends State<ProfileTab> {
             Expanded(
               child: _metricCard(
                 '최근 7일 평균 섭취',
-                '677',
+                average == null ? '-' : _thousands(average),
                 'kcal',
-                '기록한 7일 기준 · 목표 대비\n${_thousands(677 - kcal)}',
+                average == null
+                    ? '최근 7일 식단 기록이 없어요'
+                    : '기록한 ${days.length}일 기준 · 목표 대비\n${_thousands(average - kcal)}',
               ),
             ),
           ],
@@ -1547,6 +1557,7 @@ class _ProfileTabState extends State<ProfileTab> {
   void _withdraw(BuildContext context) {
     var acknowledged = false;
     var deleting = false;
+    var password = '';
     String? reason;
     final form = GlobalKey<FormState>();
     Navigator.push<void>(
@@ -1572,12 +1583,13 @@ class _ProfileTabState extends State<ProfileTab> {
                   ]),
                   _bullet([
                     const TextSpan(text: '보유 포인트 '),
-                    TextSpan(text: '2,500P', style: _strong),
+                    TextSpan(
+                      text: pointsLabel(pointsNotifier.value),
+                      style: _strong,
+                    ),
                     const TextSpan(text: '가 소멸해요.'),
                   ]),
-                  _bullet([
-                    const TextSpan(text: "크루 피드의 게시물은 '탈퇴한 회원'으로 표시돼요."),
-                  ]),
+                  _bullet([const TextSpan(text: '작성한 게시물·댓글·좋아요도 함께 삭제돼요.')]),
                   _bullet([
                     const TextSpan(text: '주문 · 결제 기록은 관계 법령에 따라 일정 기간 보관돼요.'),
                   ]),
@@ -1651,7 +1663,13 @@ class _ProfileTabState extends State<ProfileTab> {
                 ]),
                 const SizedBox(height: 20),
                 _menu([
-                  _field('비밀번호 확인', '', (_) {}, secret: true, hint: '현재 비밀번호'),
+                  _field(
+                    '비밀번호 확인',
+                    '',
+                    (value) => password = value,
+                    secret: true,
+                    hint: '현재 비밀번호',
+                  ),
                 ]),
               ],
               back: '계정 관리',
@@ -1670,7 +1688,7 @@ class _ProfileTabState extends State<ProfileTab> {
                           // 서버 계정 삭제에 성공한 뒤에만 기기의 내 정보를 지운다.
                           update(() => deleting = true);
                           try {
-                            await deleteAccount();
+                            await deleteAccount(password);
                           } on ApiException catch (e) {
                             if (context.mounted) {
                               update(() => deleting = false);

@@ -4,7 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/crew_api.dart';
-import '../../../core/api/record_api.dart' show refreshPoints;
+import '../../../core/api/record_api.dart' show refreshPoints, todayKst;
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/avatars.dart';
 import '../../../core/state/moderation.dart';
@@ -13,6 +13,7 @@ import '../../../core/state/user_data.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'crew_post_card.dart';
+import 'crew_preview_screen.dart';
 import 'post_detail_screen.dart';
 import 'post_photo.dart';
 import 'user_avatar.dart';
@@ -233,33 +234,12 @@ class _SocialTabState extends State<SocialTab> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
             child: Row(
               children: [
-                AppMenu<SocialView>(
-                  tooltip: '소셜 화면 선택',
-                  offset: const Offset(-8, 0),
-                  onSelected: _switch,
-                  selected: _view == SocialView.feed
-                      ? SocialView.feed
-                      : SocialView.crew,
-                  items: const [
-                    AppMenuItem(SocialView.feed, '전체'),
-                    AppMenuItem(SocialView.crew, '크루'),
-                  ],
-                  child: Row(
-                    children: [
-                      Text(
-                        _view == SocialView.feed ? '전체' : '크루',
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      const Icon(Icons.keyboard_arrow_down, color: _muted),
-                    ],
-                  ),
-                ),
+                // 전체·크루를 항상 보이게(크루가 메뉴 안에 숨어 있으면 처음 쓰는 사람이 못 찾는다)
+                _topTab('전체', _view == SocialView.feed, SocialView.feed),
+                const SizedBox(width: 14),
+                _topTab('크루', _view != SocialView.feed, SocialView.crew),
                 if (_view == SocialView.feed) ...[
-                  const SizedBox(width: 26),
+                  const SizedBox(width: 16),
                   Expanded(
                     child: _search(
                       '검색',
@@ -336,6 +316,26 @@ class _SocialTabState extends State<SocialTab> {
             },
           ),
         ],
+      ),
+    ),
+  );
+
+  Widget _topTab(String label, bool selected, SocialView view) => Semantics(
+    button: true,
+    selected: selected,
+    child: InkWell(
+      onTap: selected ? null : () => _switch(view),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: selected ? _ink : _muted.withValues(alpha: .55),
+          ),
+        ),
       ),
     ),
   );
@@ -448,26 +448,36 @@ class _SocialTabState extends State<SocialTab> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            cards[i].name,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
+                      // 누르면 가입 전에 크루를 살펴본다(크루장·연속 인증·최근 인증 사진)
+                      child: InkWell(
+                        onTap: signedIn ? () => _preview(i) : null,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              cards[i].name,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            cards[i].goal,
-                            style: const TextStyle(color: _muted, fontSize: 13),
-                          ),
-                          Text(
-                            '${cards[i].now}/${cards[i].max}명',
-                            style: const TextStyle(color: _muted, fontSize: 13),
-                          ),
-                        ],
+                            const SizedBox(height: 5),
+                            Text(
+                              cards[i].goal,
+                              style: const TextStyle(
+                                color: _muted,
+                                fontSize: 13,
+                              ),
+                            ),
+                            Text(
+                              '${cards[i].now}/${cards[i].max}명',
+                              style: const TextStyle(
+                                color: _muted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     FilledButton(
@@ -508,6 +518,19 @@ class _SocialTabState extends State<SocialTab> {
     if (_pending == i) return '신청 대기';
     if (_crews[i].now >= _crews[i].max) return '정원 마감';
     return '참가 신청';
+  }
+
+  Future<void> _preview(int i) async {
+    final go = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CrewPreviewScreen(
+          crewId: _serverCrews[i].id,
+          action: _applyLabel(i),
+        ),
+      ),
+    );
+    if (go == true && mounted && !_applying) await _apply(i);
   }
 
   // 1인 1크루, 정원 마감이면 사유를 알려 준다(PRD 4.5 크루 탐색).
@@ -1248,6 +1271,20 @@ class _SocialComposeScreenState extends State<SocialComposeScreen> {
   String _meal = meals[1];
   String _caption = '';
   Uint8List? _photo;
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  /// 고른 끼니의 오늘 기록(없으면 null). 예: "김치찌개 · 244kcal"
+  String? get _todayRecord {
+    final values = recordedMeals[todayKst()]?[_meal]?.values;
+    if (values == null || values[0].trim().isEmpty) return null;
+    return '${values[0]} · ${values[1]}kcal';
+  }
 
   Future<void> _pickPhoto() async {
     final camera = await showModalBottomSheet<bool>(
@@ -1400,8 +1437,23 @@ class _SocialComposeScreenState extends State<SocialComposeScreen> {
               style: TextStyle(color: _muted, fontSize: 12),
             ),
           ),
+        if (_todayRecord case final record?)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => setState(() {
+                _caption = _caption.trim().isEmpty
+                    ? record
+                    : '$record\n${_caption.trim()}';
+                _text.text = _caption;
+              }),
+              icon: const Icon(Icons.restaurant_outlined, size: 18),
+              label: Text('오늘 $_meal 기록 불러오기'),
+            ),
+          ),
         const Divider(),
         TextField(
+          controller: _text,
           onChanged: (value) => setState(() => _caption = value),
           minLines: 4,
           maxLines: 8,
