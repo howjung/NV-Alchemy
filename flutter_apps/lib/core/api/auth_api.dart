@@ -37,6 +37,22 @@ http.Client apiClient = http.Client();
 // 가입은 됐는데 내 정보 저장이 실패했거나 뒤로 갔다 온 경우, 다시 가입하지 않는다.
 Account? _signedUp;
 
+/// 사진처럼 JSON이 아닌 응답의 바이트. 실패하면 null.
+Future<Uint8List?> getBytes(String path) async {
+  final token = (await SharedPreferences.getInstance()).getString(tokenKey);
+  try {
+    final response = await apiClient
+        .get(
+          Uri.parse('$_baseUrl$path'),
+          headers: {if (token != null) 'Authorization': 'Bearer $token'},
+        )
+        .timeout(const Duration(seconds: 70));
+    return response.statusCode == 200 ? response.bodyBytes : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// 서버 요청. 성공하면 응답(JSON의 객체나 목록)을 돌려주고, 실패하면 [ApiException].
 Future<dynamic> send(
   String method,

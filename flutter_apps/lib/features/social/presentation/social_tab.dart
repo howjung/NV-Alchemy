@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/api/auth_api.dart';
@@ -8,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'crew_post_card.dart';
 import 'post_detail_screen.dart';
+import 'post_photo.dart';
 
 const _ink = AppTheme.primary;
 const _muted = AppTheme.muted;
@@ -494,7 +496,15 @@ class _SocialTabState extends State<SocialTab> {
         ],
       ),
       const SizedBox(height: 20),
-      // 내가 올린 게시물이 맨 위, 그다음 크루원 게시물.
+      if (signedIn)
+        const Padding(
+          padding: EdgeInsets.only(bottom: 20),
+          child: Text(
+            '크루는 아직 이 앱 안에서만 동작해요. 크루원과 함께 보는 게시물은 서버 연동 뒤에 열려요.',
+            style: TextStyle(color: _muted, fontSize: 12),
+          ),
+        ),
+      // 내가 올린 게시물이 맨 위, 그다음 크루원 게시물(예시는 로그인 전에만).
       for (final post in myPosts.value.where((p) => p.crew)) ...[
         CrewPostCard(
           postId: post.id,
@@ -515,7 +525,7 @@ class _SocialTabState extends State<SocialTab> {
         const SizedBox(height: 28),
       ],
       for (final (i, post) in _crewSamples.indexed)
-        if (isPostVisible(i)) ...[
+        if (!signedIn && isPostVisible(i)) ...[
           CrewPostCard(
             postId: i,
             photoIndex: i,
@@ -574,6 +584,7 @@ class _SocialTabState extends State<SocialTab> {
               caption: post.caption,
               time: post.time,
             ),
+            post.id,
           );
         }
         final sample = samples[index - mine.length - others.length];
@@ -594,9 +605,9 @@ class _SocialTabState extends State<SocialTab> {
   }
 
   // 이미지가 InkWell을 가리지 않도록 탭 영역을 이미지 위에 겹친다.
-  Widget _tappableTile(int index, VoidCallback onTap) => Stack(
+  Widget _tappableTile(int index, VoidCallback onTap, [int? postId]) => Stack(
     children: [
-      _FoodTile(index),
+      _FoodTile(index, postId),
       Positioned.fill(
         child: Semantics(
           button: true,
@@ -654,7 +665,9 @@ class _SocialTabState extends State<SocialTab> {
   // 크루 인증이면 크루 글로, 전체 피드에서 올리면 크루와 무관한 글로 저장한다.
   Future<void> _compose({bool crew = false}) async {
     final result = await Navigator.of(context)
-        .push<({String caption, String meal, String visibility})>(
+        .push<
+          ({String caption, String meal, String visibility, Uint8List? photo})
+        >(
           MaterialPageRoute(
             builder: (_) => SocialComposeScreen(inCrew: _inCrew, forCrew: crew),
           ),
@@ -666,6 +679,7 @@ class _SocialTabState extends State<SocialTab> {
         meal: result.meal,
         visibility: result.visibility,
         crew: crew,
+        photo: result.photo,
       );
     } on ApiException catch (e) {
       if (mounted) showAppToast(context, e.message);
@@ -860,6 +874,37 @@ class _SocialComposeScreenState extends State<SocialComposeScreen> {
   String _visibility = '공개';
   String _meal = meals[1];
   String _caption = '';
+  Uint8List? _photo;
+
+  Future<void> _pickPhoto() async {
+    final camera = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('사진 찍기'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+            ListTile(
+              title: const Text('앨범에서 고르기'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (camera == null) return;
+    try {
+      final photo = await pickPostPhoto(camera);
+      if (photo != null && mounted) setState(() => _photo = photo);
+    } on PlatformException {
+      if (mounted) {
+        showAppToast(context, '사진을 가져오지 못했어요. 접근 권한을 확인해 주세요.');
+      }
+    }
+  }
 
   Widget _picker<T>({
     required String title,
@@ -901,25 +946,45 @@ class _SocialComposeScreenState extends State<SocialComposeScreen> {
               caption: _caption.trim(),
               meal: _meal,
               visibility: _visibility,
+              photo: _photo,
             )),
     ),
     child: ListView(
       padding: const EdgeInsets.all(20),
       children: [
         Center(
-          child: Container(
-            width: 138,
-            height: 138,
-            decoration: BoxDecoration(
-              color: _tint,
+          child: Semantics(
+            button: true,
+            label: '사진 추가',
+            child: InkWell(
+              onTap: _pickPhoto,
               borderRadius: BorderRadius.circular(18),
+              child: Container(
+                width: 138,
+                height: 138,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: _tint,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: _photo == null
+                    ? const Icon(Icons.add, size: 48, color: _muted)
+                    : Image.memory(
+                        _photo!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) =>
+                            const Icon(Icons.broken_image, color: _muted),
+                      ),
+              ),
             ),
-            child: const Icon(Icons.add, size: 48, color: _muted),
           ),
         ),
         const SizedBox(height: 10),
-        const Center(
-          child: Text('업로드할 사진 추가', style: TextStyle(color: _muted)),
+        Center(
+          child: Text(
+            _photo == null ? '업로드할 사진 추가' : '눌러서 사진 바꾸기',
+            style: const TextStyle(color: _muted),
+          ),
         ),
         const SizedBox(height: 24),
         _picker<String>(
@@ -956,6 +1021,7 @@ class _SocialComposeScreenState extends State<SocialComposeScreen> {
           onChanged: (value) => setState(() => _caption = value),
           minLines: 4,
           maxLines: 8,
+          maxLength: 300, // 서버 제한과 같다
           decoration: const InputDecoration(
             hintText: '내용을 입력하세요.',
             border: InputBorder.none,
@@ -1007,17 +1073,15 @@ class _SocialPage extends StatelessWidget {
 }
 
 class _FoodTile extends StatelessWidget {
-  const _FoodTile(this.index);
+  const _FoodTile(this.index, [this.postId]);
 
   final int index;
+  final int? postId;
 
   @override
   Widget build(BuildContext context) => AspectRatio(
     aspectRatio: 1,
-    child: SvgPicture.asset(
-      'assets/images/social_$index.svg',
-      fit: BoxFit.cover,
-    ),
+    child: PostPhoto(index: index, postId: postId),
   );
 }
 

@@ -40,6 +40,12 @@ const meals = ['아침', '점심', '저녁', '간식'];
 
 final myPosts = ValueNotifier<List<MyPost>>([]);
 
+/// 게시물 번호별 사진. 로그인 전에 올린 글과, 서버에서 한 번 받은 사진을 기억한다.
+final postPhotos = <int, Uint8List>{};
+
+/// 서버에 사진이 있는 게시물 번호.
+final photoPosts = <int>{};
+
 /// 서버에서 받은 남의 공개 글. 로그인 전에는 비어 있다.
 final otherPosts = ValueNotifier<List<MyPost>>([]);
 
@@ -68,6 +74,7 @@ String _timeLabel(DateTime at) {
 /// 서버의 게시물을 받아 내 글·남의 글·좋아요 상태를 맞춘다.
 Future<void> loadPosts() async {
   final rows = await fetchPosts();
+  photoPosts.clear();
   final mine = <MyPost>[];
   final others = <MyPost>[];
   for (final r in rows) {
@@ -81,8 +88,14 @@ Future<void> loadPosts() async {
       time: _timeLabel(r.createdAt),
     );
     (r.mine ? mine : others).add(post);
+    if (r.hasPhoto) photoPosts.add(id);
     if (!r.mine) serverAuthors[id] = r.author;
-    postStore.seed(id, likes: r.likes, liked: r.liked, comments: const []);
+    postStore.seed(
+      id,
+      likes: r.likes,
+      liked: r.liked,
+      commentCount: r.commentCount,
+    );
   }
   myPosts.value = mine;
   otherPosts.value = others;
@@ -99,6 +112,7 @@ Future<void> addMyPost({
   required String meal,
   required String visibility,
   required bool crew,
+  Uint8List? photo,
 }) async {
   final serverId = signedIn
       ? await createPostRecord(
@@ -108,9 +122,23 @@ Future<void> addMyPost({
           crew: crew,
         )
       : null;
+  if (serverId != null && photo != null) {
+    try {
+      await uploadPostPhoto(serverId, photo);
+    } catch (_) {
+      // 사진 없이 올라간 글이 남지 않게 지운다
+      deletePostRecord(serverId).catchError((_) {});
+      throw const ApiException('사진을 올리지 못했어요. 다시 시도해 주세요.');
+    }
+  }
+  final id = serverId == null ? _nextId-- : -serverId;
+  if (photo != null) {
+    postPhotos[id] = photo;
+    if (serverId != null) photoPosts.add(id);
+  }
   myPosts.value = [
     MyPost(
-      id: serverId == null ? _nextId-- : -serverId,
+      id: id,
       caption: caption,
       meal: meal,
       visibility: visibility,
@@ -139,6 +167,8 @@ void updateMyPost(int id, {String? caption, String? visibility}) {
 }
 
 void deleteMyPost(int id) {
+  postPhotos.remove(id);
+  photoPosts.remove(id);
   myPosts.value = [
     for (final p in myPosts.value)
       if (p.id != id) p,
@@ -172,6 +202,8 @@ void detachCrewPosts() {
 void resetMyPosts() {
   myPosts.value = [];
   otherPosts.value = [];
+  postPhotos.clear();
+  photoPosts.clear();
   inCrew.value = false;
   _nextId = -1;
 }

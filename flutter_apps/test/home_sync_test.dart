@@ -9,6 +9,7 @@ import 'package:capstone/features/home/presentation/home_hero_state.dart';
 import 'package:capstone/features/home/presentation/home_meal_sheet.dart';
 import 'package:capstone/features/home/presentation/home_screens.dart';
 import 'package:capstone/features/profile/presentation/profile_tab.dart';
+import 'package:capstone/features/social/presentation/post_photo.dart';
 import 'package:capstone/features/social/presentation/social_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -101,11 +102,14 @@ class _FakeServer {
         'mine': true,
         'likes': 0,
         'liked': false,
+        'commentCount': 0,
+        'hasPhoto': false,
         'createdAt': DateTime.now().toUtc().toIso8601String(),
       };
       posts.insert(0, row);
       return _json(row, 201);
     }
+    if (RegExp(r'^/posts/\d+/photo$').hasMatch(path)) body = {};
     if (RegExp(r'^/posts/\d+/like$').hasMatch(path)) {
       body = {'liked': true, 'likes': 1};
     }
@@ -376,6 +380,8 @@ void main() {
       'crew': false,
       'likes': 3,
       'liked': false,
+      'commentCount': 4,
+      'hasPhoto': false,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
     };
 
@@ -430,6 +436,48 @@ void main() {
         semantics.dispose();
       },
     );
+
+    testWidgets('the comment count comes from the server before opening', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await openSocial(tester, [post(2, '다른사람', mine: false)]);
+
+      await tester.tap(tiles().first);
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('댓글 보기, 1'),
+        findsOneWidget,
+      ); // 목록을 받으면 서버 목록 수
+      semantics.dispose();
+    });
+
+    testWidgets('a photo is uploaded after the post is created', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final server = await openSocial(tester, []);
+      pickPostPhoto = (_) async => base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      );
+
+      await tester.tap(find.byTooltip('게시물 올리기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('사진 추가'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('앨범에서 고르기'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '사진 점심');
+      await tester.pump();
+      await tester.tap(find.text('업로드'));
+      await tester.pumpAndSettle();
+
+      expect(
+        server.calls,
+        containsAllInOrder(['POST /posts', 'PUT /posts/10/photo']),
+      );
+      semantics.dispose();
+    });
 
     testWidgets('uploading a post saves it on the server', (tester) async {
       final semantics = tester.ensureSemantics();

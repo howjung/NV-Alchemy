@@ -34,7 +34,7 @@ class HomeDashboardScreen extends StatelessWidget {
 class MainShell extends StatefulWidget {
   const MainShell({
     this.initialIndex = 0,
-    this.initialSocialView = SocialView.crew,
+    this.initialSocialView = SocialView.feed,
     super.key,
   });
   final int initialIndex;

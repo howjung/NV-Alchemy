@@ -7,6 +7,7 @@ import '../../../core/state/my_posts.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'post_moderation.dart';
+import 'post_photo.dart';
 
 // Figma에 없는 상태(채워진 하트, 보낸 뒤 불꽃 버튼, 댓글 시트)에 쓰는 임시 색.
 const _heart = Color(0xFFD9534F);
@@ -32,6 +33,9 @@ class _PostState {
   int likes;
   bool flameSent = false;
   final List<PostComment> comments;
+
+  /// 서버가 알려 준 댓글 수. 댓글 목록을 받기 전에도 맞는 수를 보여 주려고 둔다.
+  int? count;
 }
 
 /// 게시물별 좋아요·불꽃·댓글 상태. 서버가 없어 앱 실행 중에만 유지된다.
@@ -51,11 +55,12 @@ class PostInteractionStore extends ChangeNotifier {
   void seed(
     int post, {
     required int likes,
-    required List<PostComment> comments,
+    List<PostComment> comments = const [],
     bool liked = false,
-  }) =>
-      _posts[post] = _PostState(likes: likes, comments: [...comments])
-        ..liked = liked;
+    int? commentCount,
+  }) => _posts[post] = _PostState(likes: likes, comments: [...comments])
+    ..liked = liked
+    ..count = commentCount;
 
   /// 로그인했고 서버 게시물이면 서버가 기준이다. 샘플·로그인 전은 앱 안에서만 센다.
   bool _remote(int post) => serverIdOf(post) != null;
@@ -66,9 +71,11 @@ class PostInteractionStore extends ChangeNotifier {
     if (id == null) return;
     try {
       final rows = await fetchComments(id);
-      _of(post).comments
+      final state = _of(post);
+      state.comments
         ..clear()
         ..addAll([for (final c in rows) PostComment(c.author, c.text)]);
+      state.count = rows.length;
       notifyListeners();
     } catch (_) {}
   }
@@ -77,6 +84,7 @@ class PostInteractionStore extends ChangeNotifier {
   int likeCount(int post) => _of(post).likes;
   bool isFlameSent(int post) => _of(post).flameSent;
   List<PostComment> comments(int post) => List.unmodifiable(_of(post).comments);
+  int commentCount(int post) => _of(post).count ?? _of(post).comments.length;
 
   void clear() {
     _posts.clear();
@@ -118,7 +126,9 @@ class PostInteractionStore extends ChangeNotifier {
     if (_remote(post)) {
       try {
         final saved = await addCommentRecord(serverIdOf(post)!, trimmed);
-        _of(post).comments.add(PostComment(saved.author, saved.text));
+        final state = _of(post);
+        state.comments.add(PostComment(saved.author, saved.text));
+        if (state.count != null) state.count = state.count! + 1;
       } catch (_) {
         return; // 저장하지 못한 댓글은 보여 주지 않는다
       }
@@ -281,10 +291,7 @@ class PostDetailScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
                 child: AspectRatio(
                   aspectRatio: 1,
-                  child: SvgPicture.asset(
-                    'assets/images/social_$photoIndex.svg',
-                    fit: BoxFit.cover,
-                  ),
+                  child: PostPhoto(index: photoIndex, postId: postId),
                 ),
               ),
               // 행 높이 44(터치 영역) 안에서 불꽃 버튼(38)이 Figma 위치에 오도록 17.
@@ -325,7 +332,7 @@ class PostActionRow extends StatelessWidget {
     builder: (context, _) => _ActionRow(
       liked: store.isLiked(postId),
       likes: store.likeCount(postId),
-      comments: store.comments(postId).length,
+      comments: store.commentCount(postId),
       flameSent: store.isFlameSent(postId),
       onLike: () => store.toggleLike(postId),
       onComment: () => showModalBottomSheet<void>(
@@ -604,11 +611,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                 Expanded(
                   child: TextField(
                     controller: _controller,
+                    maxLength: 200, // 서버 제한과 같다
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _submit(),
                     decoration: const InputDecoration(
                       hintText: '댓글을 입력하세요.',
                       isDense: true,
+                      counterText: '',
                     ),
                   ),
                 ),

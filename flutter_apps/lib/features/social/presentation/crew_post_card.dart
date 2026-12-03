@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'post_detail_screen.dart';
 import 'post_moderation.dart';
+import 'post_photo.dart';
 
 /// 크루 메인의 피드 게시물 한 개 (Figma SOC-03). 인스타그램 피드처럼
 /// 머리글, 사진, 좋아요·댓글·불꽃 보내기, 캡션, 시간 순서로 쌓인다.
@@ -89,10 +89,7 @@ class CrewPostCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              SvgPicture.asset(
-                'assets/images/social_$photoIndex.svg',
-                fit: BoxFit.cover,
-              ),
+              PostPhoto(index: photoIndex, postId: postId),
               Semantics(
                 button: true,
                 label: '게시물 상세 보기',

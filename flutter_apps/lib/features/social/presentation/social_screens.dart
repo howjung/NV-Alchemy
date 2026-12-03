@@ -6,7 +6,8 @@ import 'social_tab.dart';
 class CrewScreen extends StatelessWidget {
   const CrewScreen({super.key});
   @override
-  Widget build(BuildContext context) => const MainShell(initialIndex: 2);
+  Widget build(BuildContext context) =>
+      const MainShell(initialIndex: 2, initialSocialView: SocialView.crew);
 }
 
 class PostUploadScreen extends StatelessWidget {

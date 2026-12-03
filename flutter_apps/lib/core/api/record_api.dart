@@ -204,6 +204,8 @@ typedef ServerPost = ({
   bool crew,
   int likes,
   bool liked,
+  int commentCount,
+  bool hasPhoto,
   DateTime createdAt,
 });
 
@@ -221,6 +223,8 @@ Future<List<ServerPost>> fetchPosts() async => [
       crew: row['crew'] as bool,
       likes: row['likes'] as int,
       liked: row['liked'] as bool,
+      commentCount: row['commentCount'] as int,
+      hasPhoto: row['hasPhoto'] as bool,
       createdAt: DateTime.parse(row['createdAt'] as String),
     ),
 ];
@@ -240,6 +244,14 @@ Future<int> createPostRecord({
   });
   return row['id'] as int;
 }
+
+/// 사진은 글을 만든 뒤 따로 올린다(서버가 10MB까지 받는다).
+Future<void> uploadPostPhoto(int id, Uint8List bytes) async => send(
+  'PUT',
+  '/posts/$id/photo',
+  null,
+  http.MultipartFile.fromBytes('image', bytes, filename: 'photo.jpg'),
+);
 
 Future<void> updatePostRecord(
   int id, {
