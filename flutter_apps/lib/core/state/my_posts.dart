@@ -15,12 +15,16 @@ class MyPost {
     required this.visibility,
     required this.crew,
     this.time = '방금 전',
+    this.crewId,
   });
 
   /// 내 글은 음수(서버 번호의 반대 부호), 남의 서버 글은 1000 + 서버 번호,
   /// Figma 샘플은 0~14라서 서로 겹치지 않는다.
   final int id;
   final String time;
+
+  /// 올릴 때 속해 있던 크루(서버 글만). 크루 피드는 내 크루의 인증 글만 보여 준다.
+  final int? crewId;
   final String caption;
   final String meal;
   final String visibility; // 공개 / 비공개 / 크루만 공개
@@ -33,6 +37,7 @@ class MyPost {
     visibility: visibility ?? this.visibility,
     crew: crew ?? this.crew,
     time: time,
+    crewId: crewId,
   );
 }
 
@@ -86,6 +91,7 @@ Future<void> loadPosts() async {
       visibility: r.visibility,
       crew: r.crew,
       time: _timeLabel(r.createdAt),
+      crewId: r.crewId,
     );
     (r.mine ? mine : others).add(post);
     if (r.hasPhoto) photoPosts.add(id);
@@ -146,6 +152,8 @@ Future<void> addMyPost({
     ),
     ...myPosts.value,
   ];
+  // 서버가 정한 크루 번호를 받아 온다(크루 피드가 쓴다)
+  if (serverId != null) loadPosts().catchError((_) {});
 }
 
 // 화면은 바로 바꾸고 서버 저장은 뒤에서 한다. 실패하면 서버 값으로 되돌린다.

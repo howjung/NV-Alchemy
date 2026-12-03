@@ -40,6 +40,8 @@ class _FakeServer {
   String? foodQuery;
   final notifications = <Map<String, Object?>>[];
   final posts = <Map<String, Object?>>[];
+  final crews = <Map<String, Object?>>[];
+  Map<String, Object?> mine = {'crew': null, 'role': null, 'applied': null};
   Map<String, Object?> streak = {
     'days': 0,
     'recordedToday': false,
@@ -92,6 +94,36 @@ class _FakeServer {
           'fat': 3.75,
         },
       ];
+    }
+    if (path == '/crews' && request.method == 'GET') body = crews;
+    if (path == '/crews' && request.method == 'POST') {
+      final crew = {
+        'goal': '',
+        'intro': '',
+        ...jsonDecode(request.body) as Map<String, Object?>,
+        'id': 1,
+        'members': 1,
+        'status': 'JOINED',
+      };
+      crews.add(crew);
+      mine = {'crew': crew, 'role': 'LEADER', 'applied': null};
+      return _json(crew, 201);
+    }
+    if (path == '/crews/me') body = mine;
+    if (path == '/crews/me/members') {
+      body = [
+        {'userId': 1, 'nickname': '테스터', 'role': 'LEADER', 'mine': true},
+      ];
+    }
+    if (RegExp(r'^/crews/\d+/apply$').hasMatch(path)) {
+      final crew = crews.first;
+      crew['status'] = 'PENDING';
+      mine = {
+        'crew': null,
+        'role': null,
+        'applied': {'id': crew['id'], 'name': crew['name']},
+      };
+      return _json({}, 201);
     }
     if (path == '/posts' && request.method == 'GET') body = posts;
     if (path == '/posts' && request.method == 'POST') {
@@ -387,16 +419,19 @@ void main() {
 
     Future<_FakeServer> openSocial(
       WidgetTester tester,
-      List<Map<String, Object?>> rows,
-    ) async {
+      List<Map<String, Object?>> rows, {
+      SocialView view = SocialView.feed,
+      List<Map<String, Object?>> crews = const [],
+    }) async {
       tester.view.physicalSize = const Size(402, 874);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final server = await _signIn(tester);
       server.posts.addAll(rows);
+      server.crews.addAll(crews);
       (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
       await tester.pumpWidget(
-        const MaterialApp(home: MainShell(initialSocialView: SocialView.feed)),
+        MaterialApp(home: MainShell(initialSocialView: view)),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('소셜'));
@@ -436,6 +471,51 @@ void main() {
         semantics.dispose();
       },
     );
+
+    testWidgets('applying to a crew goes to the server and waits', (
+      tester,
+    ) async {
+      final server = await openSocial(
+        tester,
+        [],
+        view: SocialView.explore,
+        crews: [
+          {
+            'id': 5,
+            'name': '칼로리 컷어스',
+            'goal': '-5kg',
+            'intro': '',
+            'maxMembers': 5,
+            'members': 3,
+            'status': null,
+          },
+        ],
+      );
+      expect(find.text('칼로리 컷어스'), findsOneWidget);
+
+      await tester.tap(find.text('참가 신청'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('POST /crews/5/apply'));
+      expect(find.text('신청 대기'), findsOneWidget);
+    });
+
+    testWidgets('creating a crew saves it and I become the leader', (
+      tester,
+    ) async {
+      final server = await openSocial(tester, [], view: SocialView.explore);
+
+      await tester.ensureVisible(find.text('크루 생성'));
+      await tester.tap(find.text('크루 생성'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '러닝 크루');
+      await tester.tap(find.widgetWithText(FilledButton, '크루 생성'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('POST /crews'));
+      expect(find.text('러닝 크루'), findsWidgets);
+      expect(find.textContaining('크루장'), findsOneWidget);
+    });
 
     testWidgets('the comment count comes from the server before opening', (
       tester,
