@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { dissolveCrew, leaveCrew } from '../crews/crew-ops';
+import { CrewApplication } from '../crews/entities/crew-application.entity';
 import { Meal } from '../meals/entities/meal.entity';
 import { RecordDay } from '../streak/entities/record-day.entity';
 import { Weight } from '../weights/entities/weight.entity';
@@ -46,6 +48,13 @@ export class UsersService {
   // shortcut: 주문 익명화·포인트 소멸은 쇼핑 기능이 생길 때 같이 처리
   remove(id: number) {
     return this.dataSource.transaction(async (m) => {
+      // 크루장이 탈퇴하면 크루도 함께 사라지고, 크루원이면 크루에서 빠진다
+      const me = await m.findOneBy(User, { id });
+      if (me?.crewId) {
+        if (me.role === 'LEADER') await dissolveCrew(m, me.crewId);
+        else await leaveCrew(m, id, me.crewId);
+      }
+      await m.delete(CrewApplication, { userId: id });
       await m.delete(Weight, { userId: id });
       await m.delete(Meal, { userId: id });
       await m.delete(RecordDay, { userId: id });

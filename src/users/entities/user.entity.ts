@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index } from 'typeorm';
 
 @Entity()
 export class User {
@@ -14,6 +14,14 @@ export class User {
 
   @Column()
   nickname: string;
+
+  // 발표자료의 User.crew_id·role. 가입 신청 중(대기)인 크루는 crew_application에 따로 둔다
+  @Index()
+  @Column({ type: 'int', nullable: true })
+  crewId: number | null;
+
+  @Column({ default: 'MEMBER' })
+  role: string; // 'LEADER' | 'MEMBER' (crewId가 있을 때만 의미가 있다)
 
   // 아래 신체 정보는 가입 직후엔 비어 있고, 온보딩에서 PATCH /users/me로 채운다
   @Column({ type: 'varchar', nullable: true })

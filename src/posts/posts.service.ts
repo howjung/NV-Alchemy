@@ -16,22 +16,47 @@ export class PostsService {
     @InjectRepository(User) private users: Repository<User>,
   ) {}
 
-  // 내가 볼 수 있는 글: 모두에게 공개된 글 + 내 글(비공개·크루만 공개 포함).
-  // shortcut: 크루 서버가 없어서 남의 "크루만 공개" 글은 보이지 않는다
-  private visible(userId: number) {
-    return [{ visibility: '공개' }, { userId }];
+  // 내가 볼 수 있는 글: 모두에게 공개된 글 + 내 글(비공개·크루만 공개 포함)
+  // + 같은 크루 멤버가 "크루만 공개"로 올린 글
+  private async visible(userId: number) {
+    const { crewId } = await this.users.findOneByOrFail({ id: userId });
+    return [
+      { visibility: '공개' },
+      { userId },
+      ...(crewId ? [{ visibility: '크루만 공개', crewId }] : []),
+    ];
   }
 
   // 남의 비공개 글은 "없는 글"처럼 404
   private async findVisible(userId: number, id: number) {
-    const post = await this.posts.findOne({ where: this.visible(userId).map((w) => ({ ...w, id })) });
+    const where = (await this.visible(userId)).map((w) => ({ ...w, id }));
+    const post = await this.posts.findOne({ where });
     if (!post) throw new NotFoundException('게시물을 찾을 수 없어요.');
     return post;
   }
 
   // shortcut: 최근 100개만, 좋아요·댓글 수는 글마다 합쳐 센다. 글이 많아지면 페이지 나누기·집계 쿼리
   async list(userId: number) {
-    const posts = await this.posts.find({ where: this.visible(userId), order: { id: 'DESC' }, take: 100 });
+    const posts = await this.posts.find({ where: await this.visible(userId), order: { id: 'DESC' }, take: 100 });
+    return this.withCounts(userId, posts);
+  }
+
+  // 크루 피드: 내 크루의 인증 글. 크루원의 비공개 글은 빼고 내 글은 모두 보인다
+  async crewFeed(userId: number) {
+    const { crewId } = await this.users.findOneByOrFail({ id: userId });
+    if (!crewId) return [];
+    const posts = await this.posts.find({
+      where: [
+        { crewId, crew: true, visibility: In(['공개', '크루만 공개']) },
+        { crewId, crew: true, userId },
+      ],
+      order: { id: 'DESC' },
+      take: 100,
+    });
+    return this.withCounts(userId, posts);
+  }
+
+  private async withCounts(userId: number, posts: Post[]) {
     if (!posts.length) return [];
     const ids = posts.map((p) => p.id);
     const [likes, comments, authors] = await Promise.all([
@@ -50,11 +75,25 @@ export class PostsService {
     }));
   }
 
-  create(userId: number, dto: CreatePostDto) {
-    return this.posts.save(this.posts.create({ ...dto, crew: dto.crew ?? false, userId }));
+  async create(userId: number, dto: CreatePostDto) {
+    const { crewId } = await this.users.findOneByOrFail({ id: userId });
+    const crew = dto.crew ?? false;
+    // 크루 인증 글과 "크루만 공개"는 크루에 가입한 사람만 올릴 수 있다(PRD v22)
+    if ((crew || dto.visibility === '크루만 공개') && !crewId) {
+      throw new BadRequestException('크루에 가입한 뒤에 쓸 수 있어요.');
+    }
+    const inCrew = crew || dto.visibility === '크루만 공개';
+    return this.posts.save(this.posts.create({ ...dto, crew, crewId: inCrew ? crewId : null, userId }));
   }
 
   async update(userId: number, id: number, dto: UpdatePostDto) {
+    if (dto.visibility === '크루만 공개') {
+      const post = await this.posts.findOneBy({ id, userId });
+      const { crewId } = await this.users.findOneByOrFail({ id: userId });
+      if (!post) throw new NotFoundException('게시물을 찾을 수 없어요.');
+      if (!crewId) throw new BadRequestException('크루에 가입한 뒤에 쓸 수 있어요.');
+      await this.posts.update({ id, userId }, { crewId });
+    }
     const { affected } = await this.posts.update({ id, userId }, dto); // 내 글만 바뀐다
     if (!affected) throw new NotFoundException('게시물을 찾을 수 없어요.');
     return this.posts.findOneByOrFail({ id });

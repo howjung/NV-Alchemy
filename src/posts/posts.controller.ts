@@ -17,6 +17,11 @@ export class PostsController {
     return this.posts.list(userId);
   }
 
+  @Get('crew') // 내 크루의 인증 글 피드. ':id' 경로보다 먼저 선언한다
+  crewFeed(@UserId() userId: number) {
+    return this.posts.crewFeed(userId);
+  }
+
   @Post()
   create(@UserId() userId: number, @Body() dto: CreatePostDto) {
     return this.posts.create(userId, dto);
