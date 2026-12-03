@@ -38,10 +38,15 @@ class MyPost {
   final String visibility; // 공개 / 비공개 / 크루만 공개
   final bool crew; // 크루 식단 인증으로 올렸는지
 
-  MyPost copyWith({String? caption, String? visibility, bool? crew}) => MyPost(
+  MyPost copyWith({
+    String? caption,
+    String? visibility,
+    bool? crew,
+    String? meal,
+  }) => MyPost(
     id: id,
     caption: caption ?? this.caption,
-    meal: meal,
+    meal: meal ?? this.meal,
     visibility: visibility ?? this.visibility,
     crew: crew ?? this.crew,
     time: time,
@@ -73,7 +78,8 @@ int? serverIdOf(int post) {
   return post >= otherBase ? post - otherBase : null;
 }
 
-String _timeLabel(DateTime at) {
+/// '방금 전'·'N분 전'·'N시간 전'·'M월 D일'(한국 시간).
+String relativeTime(DateTime at) {
   final kst = at.toUtc().add(const Duration(hours: 9));
   final diff = DateTime.now()
       .toUtc()
@@ -108,7 +114,7 @@ MyPost postFromServer(ServerPost r) {
     meal: r.meal,
     visibility: r.visibility,
     crew: r.crew,
-    time: _timeLabel(r.createdAt),
+    time: relativeTime(r.createdAt),
     crewId: r.crewId,
     crewName: r.crewName,
   );
@@ -188,16 +194,22 @@ Future<void> addMyPost({
 void _syncOrReload(Future<void> Function() save) =>
     save().catchError((_) => loadPosts().catchError((_) {}));
 
-void updateMyPost(int id, {String? caption, String? visibility}) {
+void updateMyPost(int id, {String? caption, String? visibility, String? meal}) {
   myPosts.value = [
     for (final p in myPosts.value)
-      p.id == id ? p.copyWith(caption: caption, visibility: visibility) : p,
+      p.id == id
+          ? p.copyWith(caption: caption, visibility: visibility, meal: meal)
+          : p,
   ];
   final serverId = serverIdOf(id);
   if (serverId != null) {
     _syncOrReload(
-      () =>
-          updatePostRecord(serverId, caption: caption, visibility: visibility),
+      () => updatePostRecord(
+        serverId,
+        caption: caption,
+        visibility: visibility,
+        meal: meal,
+      ),
     );
   }
 }

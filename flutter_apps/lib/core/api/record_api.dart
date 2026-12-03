@@ -223,7 +223,25 @@ typedef ServerPost = ({
   DateTime createdAt,
 });
 
-typedef ServerComment = ({String author, String text});
+typedef ServerComment = ({
+  int id,
+  int userId,
+  String author,
+  String text,
+  DateTime createdAt,
+  bool authorHasPhoto,
+  bool mine,
+});
+
+ServerComment _comment(Map<String, dynamic> row) => (
+  id: row['id'] as int,
+  userId: row['userId'] as int,
+  author: row['author'] as String,
+  text: row['text'] as String,
+  createdAt: DateTime.parse(row['createdAt'] as String),
+  authorHasPhoto: row['authorHasPhoto'] as bool? ?? false,
+  mine: row['mine'] as bool? ?? false,
+);
 
 Future<List<ServerPost>> fetchPosts([String path = '/posts']) async => [
   for (final row in await send('GET', path) as List)
@@ -300,9 +318,11 @@ Future<void> updatePostRecord(
   int id, {
   String? caption,
   String? visibility,
+  String? meal,
 }) async => send('PATCH', '/posts/$id', {
   'caption': ?caption,
   'visibility': ?visibility,
+  'meal': ?meal,
 });
 
 Future<void> deletePostRecord(int id) async => send('DELETE', '/posts/$id');
@@ -316,13 +336,14 @@ Future<({bool liked, int likes})> toggleLikeRecord(int id) async {
 
 Future<List<ServerComment>> fetchComments(int id) async => [
   for (final row in await send('GET', '/posts/$id/comments') as List)
-    (author: row['author'] as String, text: row['text'] as String),
+    _comment(row as Map<String, dynamic>),
 ];
 
-Future<ServerComment> addCommentRecord(int id, String text) async {
-  final row = await send('POST', '/posts/$id/comments', {'text': text});
-  return (author: row['author'] as String, text: row['text'] as String);
-}
+Future<ServerComment> addCommentRecord(int id, String text) async =>
+    _comment(await send('POST', '/posts/$id/comments', {'text': text}));
+
+Future<void> deleteCommentRecord(int postId, int commentId) async =>
+    send('DELETE', '/posts/$postId/comments/$commentId');
 
 /// 홈 AI 한마디. 숫자(title)는 서버가 계산하고, 제안(body)은 Gemini가 쓴다.
 typedef AiTip = ({String title, String body});

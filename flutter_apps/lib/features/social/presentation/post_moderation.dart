@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../core/api/auth_api.dart';
+import '../../../core/api/record_api.dart';
 
 import '../../../core/state/moderation.dart';
 import '../../../core/state/my_posts.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
+import 'post_photo.dart';
 
 /// 게시물 메뉴 항목. 내 글은 내용 수정·공개 범위 변경·삭제, 남의 글은 관심 없음·신고·차단.
 List<AppMenuItem<String>> postMenuItems({required bool mine, int? postId}) =>
     mine
     ? [
         const AppMenuItem('edit', '내용 수정'),
+        const AppMenuItem('meal', '끼니 변경'),
+        if (signedIn) const AppMenuItem('photo', '사진 바꾸기'),
         for (final v in ['공개', '비공개', if (inCrew.value) '크루만 공개'])
           if (v != _mine(postId)?.visibility) AppMenuItem(v, '$v로 변경'),
         const AppMenuItem('delete', '삭제', danger: true),
@@ -40,6 +47,67 @@ Future<void> handlePostMenu(
       if (text == null || !context.mounted) return;
       updateMyPost(postId, caption: text);
       showAppToast(context, '저장되었어요.');
+    case 'meal':
+      final post = _mine(postId);
+      if (post == null) return;
+      final meal = await showModalBottomSheet<String>(
+        context: context,
+        builder: (sheet) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final m in meals)
+                ListTile(
+                  title: Text(m),
+                  trailing: m == post.meal ? const Text('현재') : null,
+                  onTap: () => Navigator.pop(sheet, m),
+                ),
+            ],
+          ),
+        ),
+      );
+      if (meal == null || meal == post.meal || !context.mounted) return;
+      updateMyPost(postId, meal: meal);
+      showAppToast(context, '끼니를 "$meal"(으)로 바꿨어요.');
+    case 'photo':
+      final serverId = serverIdOf(postId);
+      if (serverId == null) return;
+      final camera = await showModalBottomSheet<bool>(
+        context: context,
+        builder: (sheet) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: const Text('사진 찍기'),
+                onTap: () => Navigator.pop(sheet, true),
+              ),
+              ListTile(
+                title: const Text('앨범에서 고르기'),
+                onTap: () => Navigator.pop(sheet, false),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (camera == null) return;
+      try {
+        final bytes = await pickPostPhoto(camera);
+        if (bytes == null) return;
+        await uploadPostPhoto(serverId, bytes);
+        postPhotos[postId] = bytes;
+        photoPosts.add(postId);
+        myPosts.value = [...myPosts.value]; // 목록 사진을 다시 그린다
+      } on PlatformException {
+        if (context.mounted) {
+          showAppToast(context, '사진을 가져오지 못했어요. 접근 권한을 확인해 주세요.');
+        }
+        return;
+      } on ApiException catch (e) {
+        if (context.mounted) showAppToast(context, e.message);
+        return;
+      }
+      if (context.mounted) showAppToast(context, '사진을 바꿨어요.');
     case '공개' || '비공개' || '크루만 공개':
       updateMyPost(postId, visibility: action);
       showAppToast(context, '공개 설정을 "$action"(으)로 바꿨어요.');

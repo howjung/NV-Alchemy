@@ -156,6 +156,7 @@ class _FakeServer {
       final row = {
         ...jsonDecode(request.body) as Map<String, Object?>,
         'id': 10 + posts.length,
+        'userId': 1,
         'author': '테스터',
         'mine': true,
         'likes': 0,
@@ -171,15 +172,29 @@ class _FakeServer {
     if (RegExp(r'^/posts/\d+/like$').hasMatch(path)) {
       body = {'liked': true, 'likes': 1};
     }
+    if (RegExp(r'^/posts/\d+/comments/\d+$').hasMatch(path)) {
+      return _json({}, 200);
+    }
     if (path.startsWith('/posts/') && path.endsWith('/comments')) {
       if (request.method == 'POST') {
         return _json({
           ...jsonDecode(request.body) as Map<String, Object?>,
+          'id': 9,
+          'userId': 1,
           'author': '테스터',
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+          'mine': true,
         }, 201);
       }
       body = [
-        {'author': '다른사람', 'text': '맛있어 보여요'},
+        {
+          'id': 8,
+          'userId': 102,
+          'author': '다른사람',
+          'text': '맛있어 보여요',
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+          'mine': false,
+        },
       ];
     }
     if (path == '/notifications' && request.method == 'GET') {
@@ -505,6 +520,56 @@ void main() {
       },
     );
 
+    testWidgets('a comment shows its time and the post owner can delete it', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final server = await openSocial(tester, [post(3, '테스터', mine: true)]);
+
+      await tester.tap(tiles().first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel(RegExp('^댓글 보기')).first);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('방금 전'), findsWidgets); // 댓글 옆 시간
+      await tester.tap(find.text('삭제').last); // 내 글의 댓글은 지울 수 있다
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('삭제하기'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('DELETE /posts/3/comments/8'));
+      expect(find.text('맛있어 보여요'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('a crew certification needs a photo', (tester) async {
+      final crew = {
+        'id': 5,
+        'name': '러닝 크루',
+        'goal': '',
+        'intro': '',
+        'maxMembers': 5,
+        'members': 1,
+        'status': 'JOINED',
+      };
+      final server = await openSocial(
+        tester,
+        [],
+        view: SocialView.crew,
+        mine: {'crew': crew, 'role': 'LEADER', 'applied': null},
+      );
+
+      await tester.tap(find.text('오늘 식단 인증하기'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '점심 인증');
+      await tester.pump();
+      await tester.tap(find.text('업로드'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('크루 인증은 식단 사진이 필요해요.'), findsOneWidget);
+      expect(server.calls, isNot(contains('POST /posts')));
+    });
+
     testWidgets('applying to a crew goes to the server and waits', (
       tester,
     ) async {
@@ -660,6 +725,36 @@ void main() {
         server.calls.where((c) => c == 'GET /crews/me').length,
         greaterThan(before),
       );
+    });
+
+    testWidgets('a member taps the headcount to see everyone in the crew', (
+      tester,
+    ) async {
+      final crew = {
+        'id': 5,
+        'name': '러닝 크루',
+        'goal': '',
+        'intro': '',
+        'maxMembers': 5,
+        'members': 2,
+        'status': 'JOINED',
+      };
+      await openSocial(
+        tester,
+        [],
+        view: SocialView.crew,
+        mine: {'crew': crew, 'role': 'MEMBER', 'applied': null},
+        members: [
+          {'userId': 2, 'nickname': '크루원', 'role': 'MEMBER', 'mine': false},
+        ],
+      );
+
+      await tester.tap(find.text('2/5명 · 크루원'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('크루원 목록'), findsOneWidget);
+      expect(find.text('크루장'), findsOneWidget); // 크루장이 맨 위
+      expect(find.text('추방하기'), findsNothing); // 크루원은 추방할 수 없다
     });
 
     testWidgets('the leader edits the crew info', (tester) async {

@@ -17,10 +17,34 @@ const _heart = Color(0xFFD9534F);
 const _soft = Color(0xFFEDF3EF);
 
 class PostComment {
-  const PostComment(this.author, this.text);
+  const PostComment(
+    this.author,
+    this.text, {
+    this.id,
+    this.userId,
+    this.time,
+    this.mine = false,
+  });
+
+  /// 서버 댓글이면 채워진다(샘플·로그인 전은 null).
+  PostComment.fromServer(ServerComment c)
+    : this(
+        c.author,
+        c.text,
+        id: c.id,
+        userId: c.userId,
+        time: relativeTime(c.createdAt),
+        mine: c.mine,
+      );
 
   final String author;
   final String text;
+  final int? id;
+  final int? userId;
+  final String? time;
+
+  /// 내가 쓴 댓글인지(삭제 메뉴를 보여 준다).
+  final bool mine;
 }
 
 class _PostState {
@@ -78,10 +102,31 @@ class PostInteractionStore extends ChangeNotifier {
       final state = _of(post);
       state.comments
         ..clear()
-        ..addAll([for (final c in rows) PostComment(c.author, c.text)]);
+        ..addAll([for (final c in rows) PostComment.fromServer(c)]);
+      photoUsers.addAll([
+        for (final c in rows)
+          if (c.authorHasPhoto) c.userId,
+      ]);
       state.count = rows.length;
       notifyListeners();
     } catch (_) {}
+  }
+
+  /// 댓글 삭제(내 댓글, 또는 내 글의 댓글). 실패하면 그대로 두고 false.
+  Future<bool> removeComment(int post, PostComment comment) async {
+    final id = serverIdOf(post);
+    final commentId = comment.id;
+    if (id == null || commentId == null) return false;
+    try {
+      await deleteCommentRecord(id, commentId);
+    } catch (_) {
+      return false;
+    }
+    final state = _of(post);
+    state.comments.remove(comment);
+    if (state.count != null) state.count = state.count! - 1;
+    notifyListeners();
+    return true;
   }
 
   bool isLiked(int post) => _of(post).liked;
@@ -139,7 +184,8 @@ class PostInteractionStore extends ChangeNotifier {
       try {
         final saved = await addCommentRecord(serverIdOf(post)!, trimmed);
         final state = _of(post);
-        state.comments.add(PostComment(saved.author, saved.text));
+        state.comments.add(PostComment.fromServer(saved));
+        if (saved.authorHasPhoto) photoUsers.add(saved.userId);
         if (state.count != null) state.count = state.count! + 1;
       } catch (_) {
         return; // 저장하지 못한 댓글은 보여 주지 않는다
@@ -554,6 +600,24 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     super.dispose();
   }
 
+  VoidCallback? _profile(PostComment comment) {
+    final id = comment.userId;
+    return id == null
+        ? null
+        : () => openUserProfile(context, id, comment.author);
+  }
+
+  Future<void> _remove(PostComment comment) async {
+    final ok = await showConfirmPopup(
+      context,
+      title: '댓글을 삭제할까요?',
+      confirmLabel: '삭제하기',
+    );
+    if (!ok || !mounted) return;
+    final done = await widget.store.removeComment(widget.post, comment);
+    if (mounted) showAppToast(context, done ? '댓글을 삭제했어요.' : '삭제하지 못했어요.');
+  }
+
   void _submit() {
     widget.store.addComment(widget.post, _controller.text);
     _controller.clear();
@@ -602,26 +666,50 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                   itemBuilder: (_, i) => Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const CircleAvatar(
-                        radius: 18,
-                        backgroundColor: AppTheme.border,
-                        child: Icon(
-                          Icons.person,
-                          color: Colors.white,
-                          size: 26,
-                        ),
+                      GestureDetector(
+                        onTap: _profile(comments[i]),
+                        child: comments[i].userId == null
+                            ? const CircleAvatar(
+                                radius: 18,
+                                backgroundColor: AppTheme.border,
+                                child: Icon(
+                                  Icons.person,
+                                  color: Colors.white,
+                                  size: 26,
+                                ),
+                              )
+                            : UserAvatar(
+                                label: initialOf(comments[i].author),
+                                userId: comments[i].userId,
+                              ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              comments[i].author,
-                              style: const TextStyle(
-                                color: AppTheme.primary,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
+                            GestureDetector(
+                              onTap: _profile(comments[i]),
+                              child: Text.rich(
+                                TextSpan(
+                                  text: comments[i].author,
+                                  style: const TextStyle(
+                                    color: AppTheme.primary,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  children: [
+                                    if (comments[i].time case final time?)
+                                      TextSpan(
+                                        text: '  $time',
+                                        style: const TextStyle(
+                                          color: AppTheme.muted,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w400,
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -635,6 +723,17 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                           ],
                         ),
                       ),
+                      // 내 댓글이거나 내 글이면 지울 수 있다(서버가 다시 확인한다)
+                      if (comments[i].id != null &&
+                          (comments[i].mine || widget.post < 0))
+                        TextButton(
+                          onPressed: () => _remove(comments[i]),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppTheme.muted,
+                            minimumSize: const Size(44, 32),
+                          ),
+                          child: const Text('삭제'),
+                        ),
                     ],
                   ),
                 );

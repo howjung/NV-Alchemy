@@ -9,6 +9,7 @@ import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/avatars.dart';
 import '../../../core/state/moderation.dart';
 import '../../../core/state/my_posts.dart';
+import '../../../core/state/user_data.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'crew_post_card.dart';
@@ -578,9 +579,23 @@ class _SocialTabState extends State<SocialTab> {
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
             ),
           ),
-          Text(
-            '${_crewSize.now}/${_crewSize.max}명 · ${_leader ? '크루장' : '크루원'}',
-            style: const TextStyle(color: _muted),
+          // 인원을 누르면 크루장·크루원 전체 목록(크루원도 볼 수 있고, 추방은 크루장만)
+          InkWell(
+            onTap: () => _crewAction('members'),
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${_crewSize.now}/${_crewSize.max}명 · ${_leader ? '크루장' : '크루원'}',
+                    style: const TextStyle(color: _muted),
+                  ),
+                  const Icon(Icons.chevron_right, size: 18, color: _muted),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -756,12 +771,16 @@ class _SocialTabState extends State<SocialTab> {
     final query = _query.trim();
     // 비공개·크루만 공개인 내 글도 내게는 보인다. 로그인하면 남의 공개 글과 섞어
     // 새 글 먼저(서버 번호가 클수록 최근) 보여 주고, 로그인 전은 내 글 다음에 Figma 샘플.
+    // 글 내용이나 작성자 닉네임으로 찾는다
+    bool hit(MyPost p) =>
+        query.isEmpty ||
+        p.caption.contains(query) ||
+        (p.id < 0 ? userProfile['name'] ?? '' : authorOf(p.id)).contains(query);
     final posts = [
       for (final p in myPosts.value)
-        if (p.caption.contains(query) || query.isEmpty) p,
+        if (hit(p)) p,
       for (final p in otherPosts.value)
-        if (isPostVisible(p.id) && (p.caption.contains(query) || query.isEmpty))
-          p,
+        if (isPostVisible(p.id) && hit(p)) p,
     ];
     if (signedIn) {
       posts.sort((a, b) => serverIdOf(b.id)!.compareTo(serverIdOf(a.id)!));
@@ -1296,12 +1315,19 @@ class _SocialComposeScreenState extends State<SocialComposeScreen> {
       '업로드',
       _caption.trim().isEmpty
           ? null
-          : () => Navigator.pop(context, (
-              caption: _caption.trim(),
-              meal: _meal,
-              visibility: _visibility,
-              photo: _photo,
-            )),
+          : () {
+              // 식단 인증 = 사진 1장 + 끼니 + 한마디(PRD 4.5). 리워드가 걸려 있어 사진을 꼭 받는다
+              if (widget.forCrew && _photo == null) {
+                showAppToast(context, '크루 인증은 식단 사진이 필요해요.');
+                return;
+              }
+              Navigator.pop(context, (
+                caption: _caption.trim(),
+                meal: _meal,
+                visibility: _visibility,
+                photo: _photo,
+              ));
+            },
     ),
     child: ListView(
       padding: const EdgeInsets.all(20),
@@ -1336,7 +1362,11 @@ class _SocialComposeScreenState extends State<SocialComposeScreen> {
         const SizedBox(height: 10),
         Center(
           child: Text(
-            _photo == null ? '업로드할 사진 추가' : '눌러서 사진 바꾸기',
+            _photo != null
+                ? '눌러서 사진 바꾸기'
+                : widget.forCrew
+                ? '식단 사진 추가 (필수)'
+                : '업로드할 사진 추가',
             style: const TextStyle(color: _muted),
           ),
         ),
