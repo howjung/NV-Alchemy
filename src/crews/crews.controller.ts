@@ -38,6 +38,11 @@ export class CrewsController {
     return this.crews.leave(userId);
   }
 
+  @Delete('me/application')
+  cancelApply(@UserId() userId: number) {
+    return this.crews.cancelApply(userId);
+  }
+
   @Get('me/applicants')
   applicants(@UserId() userId: number) {
     return this.crews.applicants(userId);

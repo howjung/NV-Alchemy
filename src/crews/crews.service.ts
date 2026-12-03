@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, ILike, In, Repository } from 'typeorm';
+import { Notification } from '../notifications/entities/notification.entity';
 import { User } from '../users/entities/user.entity';
 import { dissolveCrew, leaveCrew } from './crew-ops';
 import { CreateCrewDto, UpdateCrewDto } from './dto/crew.dto';
@@ -15,6 +16,7 @@ export class CrewsService {
     @InjectRepository(Crew) private crews: Repository<Crew>,
     @InjectRepository(CrewApplication) private applications: Repository<CrewApplication>,
     @InjectRepository(User) private users: Repository<User>,
+    @InjectRepository(Notification) private notes: Repository<Notification>,
     private dataSource: DataSource,
   ) {}
 
@@ -88,6 +90,19 @@ export class CrewsService {
       throw new ConflictException('정원이 가득 찬 크루예요.');
     }
     await this.applications.save(this.applications.create({ crewId, userId }));
+    const leader = await this.users.findOneBy({ crewId, role: 'LEADER' });
+    if (leader) {
+      await this.notes.save(this.notes.create({
+        userId: leader.id, title: '크루 가입 신청', body: `${me.nickname}님이 '${crew.name}' 가입을 신청했어요.`,
+      }));
+    }
+    return {};
+  }
+
+  // 내가 낸 신청을 취소한다. 신청이 없으면 404
+  async cancelApply(userId: number) {
+    const { affected } = await this.applications.delete({ userId });
+    if (!affected) throw new NotFoundException('신청 중인 크루가 없어요.');
     return {};
   }
 
@@ -111,6 +126,9 @@ export class CrewsService {
       }
       await m.update(User, { id: applicantId }, { crewId, role: 'MEMBER' });
       await m.delete(CrewApplication, { userId: applicantId });
+      await m.save(Notification, m.create(Notification, {
+        userId: applicantId, title: '크루 가입 수락', body: `'${crew.name}' 크루에 가입했어요.`,
+      }));
       return {};
     });
   }
@@ -120,6 +138,10 @@ export class CrewsService {
     const crewId = await this.leaderOf(userId);
     const { affected } = await this.applications.delete({ crewId, userId: applicantId });
     if (!affected) throw new NotFoundException('가입 신청을 찾을 수 없어요.');
+    const crew = await this.crews.findOneByOrFail({ id: crewId });
+    await this.notes.save(this.notes.create({
+      userId: applicantId, title: '크루 가입 거절', body: `'${crew.name}' 가입 신청이 거절됐어요.`,
+    }));
     return {};
   }
 

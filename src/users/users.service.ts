@@ -1,9 +1,13 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { dissolveCrew, leaveCrew } from '../crews/crew-ops';
 import { CrewApplication } from '../crews/entities/crew-application.entity';
 import { Meal } from '../meals/entities/meal.entity';
+import { Notification } from '../notifications/entities/notification.entity';
+import { PostComment } from '../posts/entities/post-comment.entity';
+import { PostLike } from '../posts/entities/post-like.entity';
+import { Post } from '../posts/entities/post.entity';
 import { RecordDay } from '../streak/entities/record-day.entity';
 import { Weight } from '../weights/entities/weight.entity';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -55,6 +59,16 @@ export class UsersService {
         else await leaveCrew(m, id, me.crewId);
       }
       await m.delete(CrewApplication, { userId: id });
+      // 내 글(사진 포함)과 그 글의 좋아요·댓글, 내가 남긴 좋아요·댓글, 알림도 함께 지운다(PRD: 개인정보 삭제)
+      const mine = (await m.find(Post, { where: { userId: id }, select: { id: true } })).map((p) => p.id);
+      if (mine.length) {
+        await m.delete(PostLike, { postId: In(mine) });
+        await m.delete(PostComment, { postId: In(mine) });
+        await m.delete(Post, { id: In(mine) });
+      }
+      await m.delete(PostLike, { userId: id });
+      await m.delete(PostComment, { userId: id });
+      await m.delete(Notification, { userId: id });
       await m.delete(Weight, { userId: id });
       await m.delete(Meal, { userId: id });
       await m.delete(RecordDay, { userId: id });
