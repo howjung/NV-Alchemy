@@ -1,0 +1,211 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/api/auth_api.dart';
+import '../../../core/api/record_api.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/app_overlays.dart';
+import '../../../core/widgets/app_screen_frame.dart';
+
+const _violet = Color(0xFF5146D9); // AI 한마디 배지 색
+const _suggestions = ['오늘 저녁 추천해줘', '단백질 더 채우려면?', '야식이 당길 때는?'];
+
+/// 홈 AI 한마디를 누르면 열리는 식단 채팅. 대화는 저장하지 않아 화면을 닫으면 사라진다.
+class AiChatScreen extends StatefulWidget {
+  const AiChatScreen({super.key});
+
+  @override
+  State<AiChatScreen> createState() => _AiChatScreenState();
+}
+
+class _AiChatScreenState extends State<AiChatScreen> {
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+  final _messages = <({String role, String text})>[];
+  bool _waiting = false;
+  int? _remaining;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send(String raw) async {
+    final text = raw.trim();
+    if (text.isEmpty || _waiting) return;
+    setState(() {
+      _messages.add((role: 'user', text: text));
+      _waiting = true;
+      _input.clear();
+    });
+    _toBottom();
+    try {
+      final answer = await askAiChat(_messages);
+      if (!mounted) return;
+      setState(() {
+        _messages.add((role: 'model', text: answer.reply));
+        _remaining = answer.remaining;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      // 답을 못 받은 질문은 지우고 입력칸에 돌려놓는다
+      setState(() {
+        _messages.removeLast();
+        _input.text = text;
+      });
+      showAppToast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _waiting = false);
+    }
+    _toBottom();
+  }
+
+  void _toBottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        _scroll.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
+  });
+
+  @override
+  Widget build(BuildContext context) => AppScreenFrame(
+    figmaName: 'AI 식단 코치',
+    child: Scaffold(
+      backgroundColor: const Color(0xFFF4F7F6),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  tooltip: '뒤로',
+                  onPressed: () => Navigator.maybePop(context),
+                  icon: const Icon(Icons.chevron_left, color: AppTheme.primary),
+                ),
+                const Expanded(
+                  child: Text(
+                    'AI 식단 코치',
+                    style: TextStyle(
+                      color: AppTheme.primary,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Expanded(
+              child: ListView(
+                controller: _scroll,
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                children: [
+                  const _Bubble(
+                    mine: false,
+                    text: '오늘 기록과 목표를 보고 식단을 함께 고민해 드릴게요. 궁금한 걸 물어보세요.',
+                  ),
+                  if (_messages.isEmpty)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final q in _suggestions)
+                          ActionChip(
+                            label: Text(q),
+                            onPressed: () => _send(q),
+                            backgroundColor: Colors.white,
+                            side: const BorderSide(color: _violet),
+                            labelStyle: const TextStyle(color: _violet),
+                          ),
+                      ],
+                    ),
+                  for (final m in _messages)
+                    _Bubble(mine: m.role == 'user', text: m.text),
+                  if (_waiting)
+                    const _Bubble(
+                      mine: false,
+                      text: '답변을 쓰고 있어요…',
+                      muted: true,
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Text(
+                'AI 답변은 참고용이에요. 건강 문제는 전문가와 상담하세요.'
+                '${_remaining == null ? '' : ' · 오늘 남은 질문 $_remaining번'}',
+                style: const TextStyle(color: AppTheme.muted, fontSize: 12),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 8, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _input,
+                      maxLength: 500,
+                      minLines: 1,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: _send,
+                      decoration: const InputDecoration(
+                        hintText: '식단에 대해 물어보세요',
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '보내기',
+                    onPressed: _waiting ? null : () => _send(_input.text),
+                    icon: const Icon(Icons.send, color: _violet),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.mine, required this.text, this.muted = false});
+
+  final bool mine;
+  final String text;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.sizeOf(context).width * .78,
+      ),
+      decoration: BoxDecoration(
+        color: mine ? _violet : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: mine
+              ? Colors.white
+              : muted
+              ? AppTheme.muted
+              : AppTheme.primary,
+          fontSize: 15,
+          height: 1.4,
+        ),
+      ),
+    ),
+  );
+}

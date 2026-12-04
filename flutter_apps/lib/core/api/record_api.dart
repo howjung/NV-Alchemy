@@ -385,6 +385,31 @@ String pointsLabel(Points? points) => !signedIn
 String thousands(int v) =>
     v.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
 
+/// 식단 채팅 한 번. [messages]는 최근 대화(role: user|model)이고 마지막이 사용자 질문이다.
+/// 서버는 대화를 저장하지 않아서 매번 최근 10개를 같이 보낸다.
+Future<({String reply, int remaining})> askAiChat(
+  List<({String role, String text})> messages,
+) async {
+  final macros = macroGoals;
+  final recent = messages.length > 10
+      ? messages.sublist(messages.length - 10)
+      : messages;
+  final data = await send('POST', '/ai/chat', {
+    'goal': {
+      'calories': calorieGoal,
+      'carbs': macros.carbs,
+      'protein': macros.protein,
+      'fat': macros.fat,
+    },
+    // 대화는 사용자 질문으로 시작해야 해서 앞쪽 AI 답은 뺀다
+    'messages': [
+      for (final m in recent.skipWhile((m) => m.role == 'model'))
+        {'role': m.role, 'text': m.text},
+    ],
+  });
+  return (reply: data['reply'] as String, remaining: data['remaining'] as int);
+}
+
 /// 하루 목표는 프로필 값(활동량 등)으로 앱에서 계산해 보낸다.
 Future<AiTip> fetchTip() async {
   final macros = macroGoals;
