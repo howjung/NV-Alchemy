@@ -169,6 +169,22 @@ Future<void> signUp(
   );
 }
 
+/// 앱을 다시 켜거나 웹을 새로고침했을 때 저장된 토큰으로 로그인 상태를 되살린다.
+/// 토큰이 없거나 만료됐으면 false(만료된 토큰은 지운다). 서버에 못 닿으면 false지만 토큰은 남긴다.
+Future<bool> restoreSession() async {
+  final prefs = await SharedPreferences.getInstance();
+  if (prefs.getString(tokenKey) == null) return false;
+  try {
+    final user = await send('GET', '/users/me');
+    signedIn = true;
+    await _applyUser(user as Map<String, dynamic>);
+    return true;
+  } on ApiException catch (e) {
+    if (e.status == 401) await logout();
+    return false;
+  }
+}
+
 Future<void> logout() async {
   _signedUp = null;
   resetAvatars();

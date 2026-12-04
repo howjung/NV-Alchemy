@@ -190,12 +190,16 @@ class _MainShellState extends State<MainShell> {
       _saving = false;
     }
     if (!mounted) return null;
-    setState(apply);
+    // 지난 기록 기준 AI 문구는 숨기고(PRD 6: 불러오는 중엔 숨김) 새 문구를 받는다. Gemini 응답이 몇 초 걸린다
+    setState(() {
+      apply();
+      _tip = null;
+    });
+    _refreshTip();
     try {
       final streak = await fetchStreak();
       if (!mounted) return null;
       setState(() => _streak = streak);
-      _refreshTip();
       _refreshPoints();
       await _announceFrozen(streak);
     } catch (_) {} // 저장은 됐다. 연속 기록은 다음에 불러올 때 맞춰진다.

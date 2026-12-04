@@ -109,4 +109,25 @@ void main() {
     await deleteAccount('abcd1234');
     expect(await token(), isNull);
   });
+
+  test('restoreSession: 토큰으로 로그인 복구, 401이면 토큰 삭제, 서버 불통이면 유지', () async {
+    expect(await restoreSession(), isFalse); // 토큰 없음
+
+    SharedPreferences.setMockInitialValues({tokenKey: 't'});
+    apiClient = MockClient(
+      (_) async => _json({'id': 3, 'email': 'a@b.com', 'nickname': '복구'}),
+    );
+    expect(await restoreSession(), isTrue);
+    expect(signedIn, isTrue);
+    expect(userProfile['name'], '복구');
+
+    signedIn = false;
+    apiClient = MockClient((_) async => throw Exception('offline'));
+    expect(await restoreSession(), isFalse);
+    expect(await token(), 't');
+
+    apiClient = MockClient((_) async => _json({'message': '만료'}, 401));
+    expect(await restoreSession(), isFalse);
+    expect(await token(), isNull);
+  });
 }

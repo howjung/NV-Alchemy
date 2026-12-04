@@ -29,9 +29,20 @@ class _SplashScreenState extends State<SplashScreen> {
     _reveal = Timer(const Duration(milliseconds: 180), () {
       if (mounted) setState(() => _visible = true);
     });
-    _timer = Timer(const Duration(milliseconds: 1400), () {
-      if (mounted) Navigator.pushReplacementNamed(context, AppRoutes.login);
-    });
+    _start();
+  }
+
+  // 로그인을 되살리는 동안 스플래시를 로딩 화면으로 쓴다(새로고침 때 예시 데이터가 보이지 않게).
+  Future<void> _start() async {
+    final wait = Completer<void>();
+    _timer = Timer(const Duration(milliseconds: 1400), wait.complete);
+    final restored = await restoreSession().catchError((_) => false);
+    await wait.future;
+    if (!mounted) return;
+    Navigator.pushReplacementNamed(
+      context,
+      restored ? AppRoutes.home : AppRoutes.login,
+    );
   }
 
   @override
