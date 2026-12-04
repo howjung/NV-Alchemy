@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart';
@@ -11,7 +12,13 @@ const _suggestions = ['오늘 저녁 추천해줘', '단백질 더 채우려면?
 
 /// 홈 AI 한마디를 누르면 열리는 식단 채팅. 대화는 저장하지 않아 화면을 닫으면 사라진다.
 class AiChatScreen extends StatefulWidget {
-  const AiChatScreen({super.key});
+  const AiChatScreen({
+    this.mascot = 'assets/images/home_mascot.svg',
+    super.key,
+  });
+
+  /// 홈 히어로의 지금 모습(연속 기록 상태)을 그대로 코치 얼굴로 쓴다
+  final String mascot;
 
   @override
   State<AiChatScreen> createState() => _AiChatScreenState();
@@ -103,8 +110,17 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 controller: _scroll,
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 children: [
-                  const _Bubble(
+                  Center(
+                    child: SvgPicture.asset(
+                      widget.mascot,
+                      height: 110,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _Bubble(
                     mine: false,
+                    mascot: widget.mascot,
                     text: '오늘 기록과 목표를 보고 식단을 함께 고민해 드릴게요. 궁금한 걸 물어보세요.',
                   ),
                   if (_messages.isEmpty)
@@ -123,10 +139,15 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       ],
                     ),
                   for (final m in _messages)
-                    _Bubble(mine: m.role == 'user', text: m.text),
+                    _Bubble(
+                      mine: m.role == 'user',
+                      mascot: widget.mascot,
+                      text: m.text,
+                    ),
                   if (_waiting)
-                    const _Bubble(
+                    _Bubble(
                       mine: false,
+                      mascot: widget.mascot,
                       text: '답변을 쓰고 있어요…',
                       muted: true,
                     ),
@@ -175,21 +196,22 @@ class _AiChatScreenState extends State<AiChatScreen> {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.mine, required this.text, this.muted = false});
+  const _Bubble({
+    required this.mine,
+    required this.mascot,
+    required this.text,
+    this.muted = false,
+  });
 
   final bool mine;
+  final String mascot;
   final String text;
   final bool muted;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-    child: Container(
-      margin: const EdgeInsets.only(bottom: 10),
+  Widget build(BuildContext context) {
+    final bubble = Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      constraints: BoxConstraints(
-        maxWidth: MediaQuery.sizeOf(context).width * .78,
-      ),
       decoration: BoxDecoration(
         color: mine ? _violet : Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -206,6 +228,33 @@ class _Bubble extends StatelessWidget {
           height: 1.4,
         ),
       ),
-    ),
-  );
+    );
+    // 화면 폭은 AppScreenFrame이 정하므로 MediaQuery 대신 Flexible과 반대쪽 여백으로 폭을 제한한다
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: 10,
+        left: mine ? 48 : 0,
+        right: mine ? 0 : 32,
+      ),
+      child: Row(
+        mainAxisAlignment: mine
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // AI 답에는 히어로 얼굴을 붙인다
+          if (!mine) ...[
+            SvgPicture.asset(
+              mascot,
+              width: 34,
+              height: 34,
+              excludeFromSemantics: true,
+            ),
+            const SizedBox(width: 6),
+          ],
+          Flexible(child: bubble),
+        ],
+      ),
+    );
+  }
 }

@@ -774,7 +774,10 @@ class _HomeHeroState extends State<_HomeHero> {
                   ? null
                   : () => Navigator.push<void>(
                       context,
-                      MaterialPageRoute(builder: (_) => const AiChatScreen()),
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            AiChatScreen(mascot: widget.look.mascot),
+                      ),
                     ),
               child: Container(
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
