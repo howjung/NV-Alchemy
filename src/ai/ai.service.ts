@@ -147,7 +147,7 @@ export class AiService {
         : '오늘 먹은 것: 아직 기록 없음',
       `오늘 합계: ${sum('calories')}kcal, 탄수화물 ${sum('carbs')}g, 단백질 ${sum('protein')}g, 지방 ${sum('fat')}g`,
       '규칙:',
-      '- 한국어 존댓말로, 3~5문장 안에 짧게 답해. 마크다운 기호와 이모지는 쓰지 마.',
+      '- 한국어 존댓말로, 2~3문장(150자 안팎)으로 핵심만 답해. 추천은 1~2가지만. 마크다운 기호와 이모지는 쓰지 마.',
       '- 식단·영양·가벼운 운동 이야기만 해. 관련 없는 질문은 정중히 식단 이야기로 돌려.',
       '- 질병 진단, 약, 치료는 말하지 말고 전문가와 상담하라고 해.',
       '- 하루 1200kcal 미만, 끼니 거르기, 단식 같은 극단적인 방법은 권하지 마.',
@@ -162,7 +162,8 @@ export class AiService {
           contents: dto.messages.map((m) => ({ role: m.role, parts: [{ text: m.text }] })),
           generationConfig: { thinkingConfig: { thinkingLevel: 'low' }, maxOutputTokens: 600 },
         }),
-        signal: AbortSignal.timeout(20_000),
+        // 첫 요청이나 혼잡할 때 20초를 넘기기도 해서 30초까지 기다린다(앱은 70초)
+        signal: AbortSignal.timeout(30_000),
       });
       if (!res.ok) throw new Error(await failure(res));
       const data = (await res.json()) as {
