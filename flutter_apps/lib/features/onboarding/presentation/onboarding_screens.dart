@@ -44,12 +44,13 @@ class _ProfileOnboardingScreenState extends State<ProfileOnboardingScreen> {
     resetUserData();
     try {
       if (ModalRoute.of(context)?.settings.arguments
-          case final Account account) {
+          case (account: final Account account, phone: final String phone)) {
         await signUp(
           account,
           nickname: nickname,
           male: male,
           birthday: birthday,
+          phone: phone,
         );
       }
       if (!mounted) return;

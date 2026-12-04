@@ -130,4 +130,16 @@ void main() {
     expect(await restoreSession(), isFalse);
     expect(await token(), isNull);
   });
+
+  test('sendInquiry posts the content', () async {
+    SharedPreferences.setMockInitialValues({tokenKey: 't'});
+    Object? body;
+    apiClient = MockClient((request) async {
+      expect(request.url.path, '/inquiries');
+      body = jsonDecode(request.body);
+      return _json({'id': 1}, 201);
+    });
+    await sendInquiry('문의합니다');
+    expect(body, {'content': '문의합니다'});
+  });
 }

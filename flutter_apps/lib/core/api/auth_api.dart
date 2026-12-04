@@ -113,6 +113,7 @@ Future<void> _applyUser(Map<String, dynamic> user) async {
   if (user['hasPhoto'] == true && myUserId != null) photoUsers.add(myUserId!);
   userProfile['email'] = user['email'] as String;
   userProfile['name'] = user['nickname'] as String;
+  if (user['phone'] case final String phone) userProfile['phone'] = phone;
   if (user['gender'] case final String gender) {
     userProfile['gender'] = '$gender성';
   }
@@ -149,6 +150,7 @@ Future<void> signUp(
   required String nickname,
   required bool male,
   required DateTime birthday,
+  String? phone,
 }) async {
   if (_signedUp != account) {
     await _saveToken(
@@ -165,6 +167,7 @@ Future<void> signUp(
       'nickname': nickname,
       'gender': male ? '남' : '여',
       'birthDate': birthday.toIso8601String().substring(0, 10),
+      'phone': ?phone,
     }),
   );
 }
@@ -197,6 +200,22 @@ Future<void> logout() async {
 /// 내 정보 수정. 바꿀 항목만 보낸다.
 Future<void> updateProfile(Map<String, Object> changes) async =>
     send('PATCH', '/users/me', changes);
+
+/// 비밀번호 찾기 1단계: 가입한 이메일이면 서버가 6자리 코드를 메일로 보낸다.
+Future<void> requestPasswordReset(String email) async =>
+    send('POST', '/auth/password-reset', {'email': email});
+
+/// 비밀번호 찾기 2단계: 코드가 맞으면 새 비밀번호로 바뀐다. 틀리면 [ApiException].
+Future<void> confirmPasswordReset(String email, String code, String next) async =>
+    send('POST', '/auth/password-reset/confirm', {
+      'email': email,
+      'code': code,
+      'newPassword': next,
+    });
+
+/// 고객센터 1:1 문의 접수.
+Future<void> sendInquiry(String content) async =>
+    send('POST', '/inquiries', {'content': content});
 
 /// 비밀번호 변경. 현재 비밀번호가 틀리면 [ApiException].
 Future<void> changePassword(String current, String next) async => send(

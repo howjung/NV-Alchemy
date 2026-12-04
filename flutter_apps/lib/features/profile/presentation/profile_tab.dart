@@ -1828,12 +1828,9 @@ class _ProfileTabState extends State<ProfileTab> {
           icon: Icons.chat_bubble_outline,
           subtitle: '평일 10:00~18:00 · 영업일 기준 1~2일 안에 답변해요',
           () {
-            // shortcut: 문의를 받을 서버가 없다. 문의 API가 생기면 아래 양식을 연결한다
-            if (signedIn) {
-              _toast(context, '1:1 문의는 준비 중이에요');
-              return;
-            }
             final form = GlobalKey<FormState>();
+            var content = '';
+            var sending = false;
             Navigator.push<void>(
               context,
               MaterialPageRoute(
@@ -1843,7 +1840,9 @@ class _ProfileTabState extends State<ProfileTab> {
                     context,
                     '1:1 문의',
                     [
-                      _menu([_field('문의 내용', '', (_) {}, lines: 5)]),
+                      _menu([
+                        _field('문의 내용', '', (v) => content = v, lines: 5),
+                      ]),
                       const SizedBox(height: 14),
                       const Text(
                         '평일 10:00~18:00 · 영업일 기준 1~2일 안에 답변해요.',
@@ -1851,10 +1850,19 @@ class _ProfileTabState extends State<ProfileTab> {
                       ),
                     ],
                     back: '고객센터',
-                    action: _action('문의하기', () {
-                      if (form.currentState!.validate()) {
+                    action: _action('문의하기', () async {
+                      if (sending || !form.currentState!.validate()) return;
+                      sending = true;
+                      try {
+                        // 로그인 전(예시 화면)에는 보낼 서버 계정이 없어 접수 안내만 한다
+                        if (signedIn) await sendInquiry(content.trim());
+                        if (!context.mounted) return;
                         _toast(context, '문의가 접수되었어요');
                         Navigator.pop(context);
+                      } on ApiException catch (e) {
+                        if (context.mounted) _toast(context, e.message);
+                      } finally {
+                        sending = false;
                       }
                     }),
                   ),
