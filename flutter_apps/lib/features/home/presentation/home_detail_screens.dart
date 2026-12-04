@@ -48,6 +48,31 @@ final _examples = [
     ),
 ];
 
+// 0~4: home_alert_N.svg(포인트·연속·얼음·크루·알림), 5~7: 게시물 반응(좋아요·댓글·불꽃)
+Widget _alertIcon(int icon) => switch (icon) {
+  5 || 6 || 7 => Container(
+    width: 44,
+    height: 44,
+    padding: const EdgeInsets.all(11),
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: const [
+        Color(0xFFFDECEF),
+        Color(0xFFE6F1F6),
+        Color(0xFFFFF4DE),
+      ][icon - 5],
+    ),
+    child: SvgPicture.asset(
+      'assets/images/social_${const ['like', 'comment', 'flame'][icon - 5]}.svg',
+    ),
+  ),
+  _ => SvgPicture.asset(
+    'assets/images/home_alert_$icon.svg',
+    width: 44,
+    height: 44,
+  ),
+};
+
 // 서버 알림을 오늘/어제/이전으로 묶고 시각을 한국 시간으로 보여 준다.
 _Alert _fromServer(AppNotification n, DateTime today) {
   final at = n.createdAt.toUtc().add(const Duration(hours: 9));
@@ -68,8 +93,15 @@ _Alert _fromServer(AppNotification n, DateTime today) {
         : days == 1
         ? '어제'
         : '${at.month}월 ${at.day}일',
-    // shortcut: 아이콘은 제목으로 고른다(0 포인트, 1 연속 기록). 알림 종류가 늘면 서버에 kind를 둔다
-    icon: n.title.contains('연속') ? 1 : 0,
+    // shortcut: 아이콘은 제목으로 고른다. 알림 종류가 늘면 서버에 kind를 둔다
+    icon: switch (n.title) {
+      '좋아요' => 5,
+      '댓글' => 6,
+      '불꽃' => 7,
+      final t when t.startsWith('크루') => 3,
+      final t when t.contains('연속') => 1,
+      _ => 0,
+    },
     unread: !n.isRead,
     link: n.link,
   );
@@ -296,11 +328,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SvgPicture.asset(
-                          'assets/images/home_alert_${a.icon}.svg',
-                          width: 44,
-                          height: 44,
-                        ),
+                        _alertIcon(a.icon),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(

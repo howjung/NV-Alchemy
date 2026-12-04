@@ -12,6 +12,7 @@ import 'package:capstone/features/profile/presentation/profile_tab.dart';
 import 'package:capstone/features/social/presentation/post_photo.dart';
 import 'package:capstone/features/social/presentation/social_tab.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -510,6 +511,18 @@ void main() {
       ]);
 
       expect(tiles(), findsNWidgets(2)); // 예시 15장은 보이지 않는다
+      semantics.dispose();
+    });
+
+    testWidgets('pulling the feed down loads posts again', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final server = await openSocial(tester, [post(2, '다른사람', mine: false)]);
+      final before = server.calls.where((c) => c == 'GET /posts').length;
+
+      await tester.fling(tiles().first, const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+
+      expect(server.calls.where((c) => c == 'GET /posts').length, before + 1);
       semantics.dispose();
     });
 
@@ -1017,6 +1030,32 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('신청 중인 크루원'), findsOneWidget);
+    });
+
+    testWidgets('each kind of notification gets its own icon', (tester) async {
+      await openAlerts(tester, [
+        note(1, '좋아요'),
+        note(2, '댓글'),
+        note(3, '불꽃'),
+        note(4, '크루 가입 수락'),
+        note(5, '3일 연속 기록!'),
+        note(6, '식단 기록으로 5P를 받았어요'),
+      ]);
+      final assets = [
+        for (final w in tester.widgetList<SvgPicture>(find.byType(SvgPicture)))
+          '${(w.bytesLoader as SvgAssetLoader).assetName}',
+      ];
+      expect(
+        assets,
+        containsAll([
+          'assets/images/social_like.svg',
+          'assets/images/social_comment.svg',
+          'assets/images/social_flame.svg',
+          'assets/images/home_alert_3.svg',
+          'assets/images/home_alert_1.svg',
+          'assets/images/home_alert_0.svg',
+        ]),
+      );
     });
 
     testWidgets('swiping deletes it on the server too', (tester) async {
