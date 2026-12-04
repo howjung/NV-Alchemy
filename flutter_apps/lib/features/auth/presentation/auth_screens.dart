@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../core/api/auth_api.dart';
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/antifreeze_widgets.dart';
@@ -28,9 +28,20 @@ class _SplashScreenState extends State<SplashScreen> {
     _reveal = Timer(const Duration(milliseconds: 180), () {
       if (mounted) setState(() => _visible = true);
     });
-    _timer = Timer(const Duration(milliseconds: 1400), () {
-      if (mounted) Navigator.pushReplacementNamed(context, AppRoutes.login);
-    });
+    _start();
+  }
+
+  // 로그인을 되살리는 동안 스플래시를 로딩 화면으로 쓴다(새로고침 때 예시 데이터가 보이지 않게).
+  Future<void> _start() async {
+    final wait = Completer<void>();
+    _timer = Timer(const Duration(milliseconds: 1400), wait.complete);
+    final restored = await restoreSession().catchError((_) => false);
+    await wait.future;
+    if (!mounted) return;
+    Navigator.pushReplacementNamed(
+      context,
+      restored ? AppRoutes.home : AppRoutes.login,
+    );
   }
 
   @override
@@ -92,6 +103,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
 
+  bool _busy = false; // 응답을 기다리는 동안 중복 요청을 막는다
+
   @override
   void dispose() {
     _email.dispose();
@@ -99,13 +112,22 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // 서버 연동 전이라 입력 여부만 확인한다. 실패 문구는 확정 전 임시.
-  void _login() {
+  // 실패 문구는 확정 전 임시(서버 메시지를 그대로 보여준다).
+  Future<void> _login() async {
+    if (_busy) return;
     if (!_emailPattern.hasMatch(_email.text.trim()) || _password.text.isEmpty) {
       showAppToast(context, '이메일과 비밀번호를 확인해 주세요');
       return;
     }
-    Navigator.pushReplacementNamed(context, AppRoutes.home);
+    setState(() => _busy = true);
+    try {
+      await login((email: _email.text.trim(), password: _password.text));
+      if (mounted) Navigator.pushReplacementNamed(context, AppRoutes.home);
+    } on ApiException catch (e) {
+      if (mounted) showAppToast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -171,18 +193,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    PrimaryButton(label: '로그인', onPressed: _login),
-                    // 개발 중에만 보이는 지름길(디버그 빌드 전용, 릴리스에서는 사라진다).
-                    if (kDebugMode)
-                      Center(
-                        child: TextButton(
-                          onPressed: () => Navigator.pushReplacementNamed(
-                            context,
-                            AppRoutes.home,
-                          ),
-                          child: const Text('개발자 · 바로 홈으로'),
-                        ),
-                      ),
+                    PrimaryButton(
+                      label: _busy ? '로그인 중…' : '로그인',
+                      onPressed: _login,
+                    ),
                   ],
                 ),
               ),
@@ -218,6 +232,22 @@ class _LoginScreenState extends State<LoginScreen> {
   );
 }
 
+const _emailDomains = [
+  'naver.com',
+  'gmail.com',
+  'daum.net',
+  'hanmail.net',
+  'kakao.com',
+  'nate.com',
+];
+
+/// 휴대폰 번호를 010-1234-5678 형식으로 맞춘다. 형식이 아니면 null.
+String? formatPhone(String input) {
+  final d = input.replaceAll(RegExp(r'[\s-]'), '');
+  final m = RegExp(r'^(01[016789])(\d{3,4})(\d{4})$').firstMatch(d);
+  return m == null ? null : '${m[1]}-${m[2]}-${m[3]}';
+}
+
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
 
@@ -230,18 +260,29 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
+  final _phone = TextEditingController();
+  String? _domain; // null이면 직접 입력
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
-  void _next() {
+  // 도메인을 골랐어도 '@'까지 직접 쓰면 쓴 그대로 쓴다
+  String get _fullEmail {
+    final text = _email.text.trim();
+    return _domain == null || text.contains('@') ? text : '$text@$_domain';
+  }
+
+  Future<void> _next() async {
     final pw = _password.text;
-    final message = !_emailPattern.hasMatch(_email.text.trim())
+    final email = _fullEmail;
+    final phone = formatPhone(_phone.text);
+    final message = !_emailPattern.hasMatch(email)
         ? '이메일 주소를 확인해 주세요'
         : pw.length < 8 ||
               !pw.contains(RegExp(r'[A-Za-z]')) ||
@@ -249,6 +290,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
         ? '비밀번호는 영문, 숫자 포함 8자 이상이에요'
         : pw != _confirm.text
         ? '비밀번호가 서로 달라요'
+        : phone == null
+        ? '휴대폰 번호를 확인해 주세요'
         : !(_terms[0] && _terms[1])
         ? '필수 약관에 동의해 주세요'
         : null;
@@ -256,7 +299,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
       showAppToast(context, message);
       return;
     }
-    Navigator.pushNamed(context, AppRoutes.onboardingProfile);
+    // 온보딩에서 가입하다 이메일이 겹치면 안내 문구를 들고 돌아온다.
+    // shortcut: pushNamed<String>은 웹에서 경로 타입 검사에 걸려 이동하지 못한다(Route<dynamic> 캐스팅). Object?로 받고 문자열만 쓴다
+    final error = await Navigator.pushNamed<Object?>(
+      context,
+      AppRoutes.onboardingProfile,
+      arguments: (account: (email: email, password: pw), phone: phone),
+    );
+    if (mounted && error is String) showAppToast(context, error);
   }
 
   @override
@@ -275,11 +325,52 @@ class _SignUpScreenState extends State<SignUpScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                LabeledField(
-                  label: '이메일',
-                  hint: 'example@antifreeze.com',
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: LabeledField(
+                        label: '이메일',
+                        hint: _domain == null
+                            ? 'example@antifreeze.com'
+                            : '아이디',
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AppMenu<String>(
+                      tooltip: '이메일 도메인 선택',
+                      width: 150,
+                      selected: _domain ?? '',
+                      onSelected: (v) =>
+                          setState(() => _domain = v.isEmpty ? null : v),
+                      items: [
+                        for (final d in _emailDomains)
+                          AppMenuItem(d, '@$d'),
+                        const AppMenuItem('', '직접 입력'),
+                      ],
+                      child: Container(
+                        height: 52,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          border: Border.all(color: AppTheme.border),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _domain == null ? '직접 입력' : '@$_domain',
+                              style: const TextStyle(color: AppTheme.primary),
+                            ),
+                            const Icon(Icons.expand_more, size: 20),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 LabeledField(
@@ -294,6 +385,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   hint: '한 번 더 입력',
                   controller: _confirm,
                   obscureText: true,
+                ),
+                const SizedBox(height: 16),
+                LabeledField(
+                  label: '휴대폰 번호',
+                  hint: '010-1234-5678',
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
                 ),
                 const SizedBox(height: 18),
                 const Text(
@@ -412,16 +510,66 @@ class PasswordRecoveryScreen extends StatefulWidget {
 }
 
 class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
-  String _email = '';
-  bool _submitted = false;
-  String? _error;
+  final _email = TextEditingController();
+  final _code = TextEditingController();
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _sent = false;
+  bool _busy = false;
 
-  void _submit() {
-    final email = _email.trim();
-    setState(() {
-      _submitted = _emailPattern.hasMatch(email);
-      _error = _submitted ? null : '이메일 주소를 확인해 주세요.';
-    });
+  @override
+  void dispose() {
+    _email.dispose();
+    _code.dispose();
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() request, String? done) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await request();
+      if (mounted && done != null) showAppToast(context, done);
+    } on ApiException catch (e) {
+      if (mounted) showAppToast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final email = _email.text.trim();
+    if (!_emailPattern.hasMatch(email)) {
+      showAppToast(context, '이메일 주소를 확인해 주세요.');
+      return;
+    }
+    await _run(() async {
+      await requestPasswordReset(email);
+      _sent = true;
+    }, _sent ? '코드를 다시 보냈어요' : null);
+  }
+
+  Future<void> _reset() async {
+    final pw = _password.text;
+    final message = !RegExp(r'^\d{6}$').hasMatch(_code.text.trim())
+        ? '메일로 받은 6자리 숫자를 입력해 주세요'
+        : pw.length < 8 ||
+              !pw.contains(RegExp(r'[A-Za-z]')) ||
+              !pw.contains(RegExp(r'\d'))
+        ? '비밀번호는 영문, 숫자 포함 8자 이상이에요'
+        : pw != _confirm.text
+        ? '비밀번호가 서로 달라요'
+        : null;
+    if (message != null) {
+      showAppToast(context, message);
+      return;
+    }
+    await _run(() async {
+      await confirmPasswordReset(_email.text.trim(), _code.text.trim(), pw);
+      if (mounted) Navigator.pop(context);
+    }, '비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요');
   }
 
   @override
@@ -440,8 +588,8 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (_submitted) ...[
-                  const SizedBox(height: 44),
+                if (_sent) ...[
+                  const SizedBox(height: 24),
                   const Center(
                     child: CircleAvatar(
                       radius: 36,
@@ -467,27 +615,46 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                   const SizedBox(height: 12),
                   Center(
                     child: Text(
-                      '${_email.trim()} 으로 재설정 링크를 보냈어요. 메일함을 확인해 주세요.',
+                      '${_email.text.trim()} 으로 6자리 코드를 보냈어요. 10분 안에 입력해 주세요.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: AppTheme.muted),
                     ),
                   ),
-                  const SizedBox(height: 44),
+                  const SizedBox(height: 24),
+                  LabeledField(
+                    label: '인증 코드',
+                    hint: '6자리 숫자',
+                    controller: _code,
+                    keyboardType: TextInputType.number,
+                  ),
+                  const SizedBox(height: 16),
+                  LabeledField(
+                    label: '새 비밀번호',
+                    hint: '영문, 숫자 포함 8자 이상',
+                    controller: _password,
+                    obscureText: true,
+                  ),
+                  const SizedBox(height: 16),
+                  LabeledField(
+                    label: '새 비밀번호 확인',
+                    hint: '한 번 더 입력',
+                    controller: _confirm,
+                    obscureText: true,
+                  ),
+                  const SizedBox(height: 24),
                   PrimaryButton(
-                    label: '로그인으로 돌아가기',
-                    onPressed: () => Navigator.pop(context),
+                    label: _busy ? '바꾸는 중…' : '비밀번호 바꾸기',
+                    onPressed: _reset,
                   ),
                   Center(
                     child: TextButton(
-                      onPressed: () {
-                        showAppToast(context, '비밀번호 재설정 메일을 보냈어요');
-                      },
+                      onPressed: _send,
                       child: const Text('메일이 오지 않았나요?  다시 보내기'),
                     ),
                   ),
                 ] else ...[
                   const Text(
-                    '가입한 이메일을 입력하면 비밀번호를 다시 설정할 수 있는 링크를 보내드려요.',
+                    '가입한 이메일을 입력하면 비밀번호를 다시 설정할 수 있는 6자리 코드를 보내드려요.',
                     style: TextStyle(color: AppTheme.muted, fontSize: 14),
                   ),
                   const SizedBox(height: 18),
@@ -495,17 +662,13 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                     label: '이메일',
                     hint: 'example@antifreeze.com',
                     keyboardType: TextInputType.emailAddress,
-                    onChanged: (value) => _email = value,
+                    controller: _email,
                   ),
-                  if (_error != null)
-                    Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
                   const SizedBox(height: 20),
-                  PrimaryButton(label: '재설정 링크 보내기', onPressed: _submit),
+                  PrimaryButton(
+                    label: _busy ? '보내는 중…' : '코드 보내기',
+                    onPressed: _send,
+                  ),
                 ],
               ],
             ),

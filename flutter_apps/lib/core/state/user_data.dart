@@ -6,15 +6,10 @@ import 'moderation.dart';
 import 'my_posts.dart';
 
 // 서버 연동 전, 프로필과 쇼핑이 함께 쓰는 사용자 데이터. 기기에 저장해 앱을 다시 켜도 유지한다.
-// 배송지는 [이름, 받는 분, 연락처, 주소, 상세 주소] 순서다.
-const _seedAddress = [
-  '집',
-  '홍길동',
-  '010-1234-5678',
-  '서울특별시 강남구 테헤란로 123',
-  '101동 1001호',
-];
-const _seedCard = '신한카드 ···· 1234';
+// 배송지는 [이름, 받는 분, 연락처, 주소, 상세 주소] 순서다. 처음에는 비어 있고 사용자가 직접 등록한다.
+// 예전 버전이 넣어 두던 예시 배송지·카드. 기기에 저장돼 있으면 불러올 때 지운다
+const _oldSeedAddress = ['집', '홍길동', '010-1234-5678', '서울특별시 강남구 테헤란로 123', '101동 1001호'];
+const _oldSeedCard = '신한카드 ···· 1234';
 const _seedProfile = {
   'name': '홍길동',
   'gender': '남성',
@@ -25,28 +20,29 @@ const _seedProfile = {
   'goal': '68',
   'calories': '2442',
   'activity': '보통 활동',
-  'food': '밀키트 위주',
+  'food': '혼합', // 선호 식단을 고르기 전 기본값(제안값)
 };
 const _key = 'user_data_v1';
 
-final userAddresses = <List<String>>[List.of(_seedAddress)];
-final userCards = <String>[_seedCard];
+final userAddresses = <List<String>>[];
+final userCards = <String>[];
 final userProfile = Map<String, String>.of(_seedProfile);
 
 /// 소수점이 없으면 정수로 적는다(74.0 → 74).
 String numText(double v) => v % 1 == 0 ? v.toInt().toString() : v.toString();
 
 final userAlerts = [true, true, true];
+
+/// 날짜별 식단 기록(끼니 → [음식명, 칼로리, 탄, 단, 지]). 홈이 채우고, 게시물 작성이 오늘 기록을 불러올 때 읽는다.
+final recordedMeals =
+    <DateTime, Map<String, ({String type, List<String> values})>>{};
 var hasSubscription = false;
 
 /// 처음 상태로 되돌린다(테스트·로그아웃에서 쓴다).
 void resetUserData() {
-  userAddresses
-    ..clear()
-    ..add(List.of(_seedAddress));
-  userCards
-    ..clear()
-    ..add(_seedCard);
+  recordedMeals.clear();
+  userAddresses.clear();
+  userCards.clear();
   userProfile
     ..clear()
     ..addAll(_seedProfile);
@@ -68,10 +64,12 @@ Future<void> loadUserData() async {
       ..clear()
       ..addAll([
         for (final a in data['addresses'] as List) List<String>.from(a as List),
-      ]);
+      ])
+      ..removeWhere((a) => a.join() == _oldSeedAddress.join());
     userCards
       ..clear()
-      ..addAll(List<String>.from(data['cards'] as List));
+      ..addAll(List<String>.from(data['cards'] as List))
+      ..remove(_oldSeedCard);
     userProfile.addAll(Map<String, String>.from(data['profile'] as Map));
     userAlerts
       ..clear()

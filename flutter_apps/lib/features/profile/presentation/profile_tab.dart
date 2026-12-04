@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../core/api/auth_api.dart';
+import '../../../core/api/record_api.dart';
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/input_rules.dart';
 import '../../../core/state/moderation.dart';
@@ -9,6 +12,10 @@ import '../../../core/state/body_metrics.dart';
 import '../../../core/state/user_data.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../social/presentation/post_detail_screen.dart';
+import '../../social/presentation/post_moderation.dart';
+import '../../social/presentation/post_photo.dart';
+import '../../social/presentation/user_avatar.dart';
+import '../../../core/state/avatars.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'profile_text.dart';
 
@@ -17,7 +24,7 @@ const _muted = AppTheme.muted;
 const _blue = Color(0xFF49B3C5);
 const _small = TextStyle(color: _muted, fontSize: 13);
 const _strong = TextStyle(color: _green, fontWeight: FontWeight.bold);
-const _email = 'user@antifreeze.com';
+String get _email => userProfile['email'] ?? 'user@antifreeze.com';
 const _foodStyles = ['완제품 위주', '밀키트 위주', '혼합'];
 
 enum ProfileView {
@@ -36,10 +43,97 @@ enum ProfileView {
   licenses,
 }
 
+/// 기간 안의 체중 기록으로 그릴 그래프 값. 기록이 2개 미만이면 null.
+/// [points]의 x는 기간 안 위치(0~1), y는 체중이다.
+typedef WeightTrend = ({
+  List<(double, double)> points,
+  double top,
+  double bottom,
+  double change,
+  double average,
+});
+
+WeightTrend? weightTrend(
+  Map<DateTime, double> weights,
+  DateTime start,
+  DateTime end,
+) {
+  final dates =
+      weights.keys.where((d) => !d.isBefore(start) && !d.isAfter(end)).toList()
+        ..sort();
+  if (dates.length < 2) return null;
+  final values = [for (final d in dates) weights[d]!];
+  final span = end.difference(start).inDays;
+  // 한 자리로 반올림해 표시값과 계산값을 맞춘다.
+  double round1(double v) => (v * 10).round() / 10;
+  var top = values.reduce((a, b) => a > b ? a : b);
+  var bottom = values.reduce((a, b) => a < b ? a : b);
+  if (top == bottom) {
+    top += .5;
+    bottom -= .5;
+  }
+  return (
+    points: [
+      for (final d in dates)
+        (d.difference(start).inDays / (span == 0 ? 1 : span), weights[d]!),
+    ],
+    top: top,
+    bottom: bottom,
+    change: round1(values.last - values.first),
+    average: round1(values.reduce((a, b) => a + b) / values.length),
+  );
+}
+
+class _TrendPainter extends CustomPainter {
+  const _TrendPainter(this.trend);
+  final WeightTrend trend;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    Offset at((double, double) p) => Offset(
+      p.$1 * size.width,
+      (trend.top - p.$2) / (trend.top - trend.bottom) * size.height,
+    );
+    final points = trend.points.map(at).toList();
+    final line = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final p in points.skip(1)) {
+      line.lineTo(p.dx, p.dy);
+    }
+    final fill = Path.from(line)
+      ..lineTo(points.last.dx, size.height)
+      ..lineTo(points.first.dx, size.height)
+      ..close();
+    canvas.drawPath(fill, Paint()..color = const Color(0x1A49B3C5));
+    final stroke = Paint()
+      ..color = const Color(0xFF6AB0C4)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+    canvas.drawPath(line, stroke);
+    canvas.drawCircle(points.last, 6, Paint()..color = Colors.white);
+    canvas.drawCircle(points.last, 6, stroke);
+  }
+
+  @override
+  bool shouldRepaint(_TrendPainter old) => old.trend != trend;
+}
+
 class ProfileTab extends StatefulWidget {
-  const ProfileTab({this.initialView, this.onOrders, super.key});
+  const ProfileTab({
+    this.initialView,
+    this.onOrders,
+    this.weights,
+    this.today,
+    this.dayCalories,
+    super.key,
+  });
   final ProfileView? initialView;
   final VoidCallback? onOrders;
+  // 서버 체중 기록. null이면(로그인 전) Figma 예시 그래프를 보여 준다.
+  final Map<DateTime, double>? weights;
+  final DateTime? today;
+
+  /// 최근 7일 중 식단을 기록한 날의 하루 섭취 칼로리. null이면(로그인 전) 예시 값.
+  final List<int>? dayCalories;
 
   @override
   State<ProfileTab> createState() => _ProfileTabState();
@@ -105,11 +199,11 @@ class _ProfileTabState extends State<ProfileTab> {
                   contentPadding: EdgeInsets.zero,
                   leading: _avatar(30),
                   title: Text(_name, style: _strong.copyWith(fontSize: 20)),
-                  subtitle: const Column(
+                  subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(_email, style: _small),
-                      Text(
+                      const Text(
                         '신체 지표 · 목표 진행 보기',
                         style: TextStyle(color: AppTheme.accent, fontSize: 12),
                       ),
@@ -122,11 +216,14 @@ class _ProfileTabState extends State<ProfileTab> {
             ]),
             const SizedBox(height: 16),
             _menu([
-              _row(
-                '포인트',
-                () => Navigator.pushNamed(context, AppRoutes.points),
-                icon: Icons.account_balance_wallet_outlined,
-                value: '2,500P',
+              ValueListenableBuilder(
+                valueListenable: pointsNotifier,
+                builder: (context, points, _) => _row(
+                  '포인트',
+                  () => Navigator.pushNamed(context, AppRoutes.points),
+                  icon: Icons.account_balance_wallet_outlined,
+                  value: pointsLabel(points),
+                ),
               ),
               ValueListenableBuilder<List<MyPost>>(
                 valueListenable: myPosts,
@@ -230,6 +327,8 @@ class _ProfileTabState extends State<ProfileTab> {
                       confirmLabel: '로그아웃',
                     ) &&
                     context.mounted) {
+                  await logout();
+                  if (!context.mounted) return;
                   Navigator.pushNamedAndRemoveUntil(
                     context,
                     AppRoutes.login,
@@ -240,23 +339,179 @@ class _ProfileTabState extends State<ProfileTab> {
               child: const Text('로그아웃'),
             ),
             const SizedBox(height: 8),
-            const Center(child: Text('$_email 계정으로 로그인됨', style: _small)),
+            Center(child: Text('$_email 계정으로 로그인됨', style: _small)),
           ],
         ),
       ),
     );
   }
 
-  Widget _avatar(double radius) => CircleAvatar(
-    radius: radius,
-    backgroundColor: const Color(0xFFEAF1ED),
-    child: Text(
-      _name.characters.first,
-      style: _strong.copyWith(fontSize: radius * .72),
-    ),
-  );
+  Widget _avatar(double radius) =>
+      UserAvatar(label: initialOf(_name), userId: myUserId, radius: radius);
 
-  Widget _chart() => _panel([
+  // 카메라 배지: 사진을 찍거나 골라 서버에 올리고, 올라간 뒤에 바꿔 보여 준다
+  Future<void> _changePhoto(BuildContext context) async {
+    final id = myUserId;
+    if (!signedIn || id == null) {
+      _toast(context, '로그인한 뒤 프로필 사진을 바꿀 수 있어요');
+      return;
+    }
+    final camera = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('사진 찍기'),
+              onTap: () => Navigator.pop(sheet, true),
+            ),
+            ListTile(
+              title: const Text('앨범에서 고르기'),
+              onTap: () => Navigator.pop(sheet, false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (camera == null) return;
+    try {
+      final bytes = await pickPostPhoto(camera);
+      if (bytes == null) return;
+      await uploadProfilePhoto(bytes);
+      avatarPhotos[id] = bytes;
+      photoUsers.add(id);
+      avatarVersion.value++;
+      if (context.mounted) _toast(context, '프로필 사진을 바꿨어요');
+    } on PlatformException {
+      if (context.mounted) _toast(context, '사진을 가져오지 못했어요. 접근 권한을 확인해 주세요');
+    } on ApiException catch (e) {
+      if (context.mounted) _toast(context, e.message);
+    }
+  }
+
+  Widget _chart() {
+    final weights = widget.weights;
+    final today = widget.today;
+    if (weights == null || today == null) return _sampleChart();
+    // 눈금(주간 7개, 월간 5개)이 기간 양 끝에 맞도록 월간은 4주(29일)로 잡는다.
+    final back = _monthly ? 28 : 6;
+    final start = DateTime(today.year, today.month, today.day - back);
+    final trend = weightTrend(weights, start, today);
+    String md(DateTime d) =>
+        '${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}';
+    final ticks = [
+      for (var i = back; i >= 0; i -= _monthly ? 7 : 1)
+        DateTime(today.year, today.month, today.day - i),
+    ];
+    return _panel([
+      _choices(
+        ['주간', '월간'],
+        _monthly ? '월간' : '주간',
+        (value) => setState(() => _monthly = value == '월간'),
+      ),
+      const SizedBox(height: 9),
+      Text('${md(start)} – ${md(today)}', style: _small),
+      const SizedBox(height: 14),
+      if (trend == null)
+        const SizedBox(
+          height: 108,
+          child: Center(
+            child: Text('이 기간에 체중을 두 번 이상 기록하면 그래프가 보여요', style: _small),
+          ),
+        )
+      else ...[
+        Row(
+          children: [
+            SizedBox(
+              width: 34,
+              height: 108,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final v in [
+                    trend.top,
+                    (trend.top + trend.bottom) / 2,
+                    trend.bottom,
+                  ])
+                    Text(
+                      // 100.0처럼 소수점이 0이면 떼고 보여 준다
+                      numText(double.parse(v.toStringAsFixed(1))),
+                      style: _small.copyWith(fontSize: 11),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SizedBox(
+                height: 108,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    const Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Divider(height: 1, color: AppTheme.border),
+                        Divider(height: 1, color: AppTheme.border),
+                        Divider(height: 1, color: AppTheme.border),
+                      ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
+                      child: CustomPaint(painter: _TrendPainter(trend)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.only(left: 25),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final d in ticks)
+                Text(
+                  d == today ? '오늘' : md(d),
+                  style: _small.copyWith(fontSize: 10),
+                ),
+            ],
+          ),
+        ),
+      ],
+      const SizedBox(height: 8),
+      const Divider(color: AppTheme.border),
+      Row(
+        children: [
+          Expanded(
+            child: _stat(
+              '기간 변화',
+              trend == null
+                  ? '—'
+                  : '${trend.change > 0 ? '+' : ''}${numText(trend.change)}kg',
+            ),
+          ),
+          Expanded(
+            child: _stat(
+              '평균 체중',
+              trend == null ? '—' : '${numText(trend.average)}kg',
+            ),
+          ),
+          Expanded(
+            child: _stat(
+              '목표까지',
+              '${numText(double.parse(goalGap.remaining.toStringAsFixed(1)))}kg',
+            ),
+          ),
+        ],
+      ),
+    ]);
+  }
+
+  Widget _sampleChart() => _panel([
     _choices(
       ['주간', '월간'],
       _monthly ? '월간' : '주간',
@@ -392,8 +647,8 @@ class _ProfileTabState extends State<ProfileTab> {
       ]),
       ProfileView.account => _page(context, '계정 관리', [
         _menu([
-          const ListTile(
-            title: Text('이메일'),
+          ListTile(
+            title: const Text('이메일'),
             trailing: Text(_email, style: _small),
           ),
           _row('비밀번호 변경', () => _password(context)),
@@ -453,9 +708,19 @@ class _ProfileTabState extends State<ProfileTab> {
                 style: _small,
               ),
               value: _alerts[i],
-              onChanged: (value) {
+              onChanged: (value) async {
                 refresh(() => _alerts[i] = value);
                 saveUserData();
+                if (!signedIn || i > 1) return; // 배송 알림은 아직 기기에만
+                try {
+                  await updateProfile({
+                    ['alertMeal', 'alertCrew'][i]: value,
+                  });
+                } on ApiException catch (e) {
+                  refresh(() => _alerts[i] = !value); // 저장 실패면 되돌린다
+                  saveUserData();
+                  if (context.mounted) _toast(context, e.message);
+                }
               },
             ),
         ]),
@@ -508,14 +773,10 @@ class _ProfileTabState extends State<ProfileTab> {
         ),
       ]),
       ProfileView.notices => _page(context, '공지사항', [
-        _menu([
-          for (final (title, date, body) in _notices)
-            _row(
-              title,
-              () => _infoSheet(context, title, date, body),
-              subtitle: date,
-            ),
-        ]),
+        if (signedIn)
+          _ServerNotices(builder: (notices) => _noticeList(context, notices))
+        else
+          _noticeList(context, _notices),
       ]),
       ProfileView.posts => _managePosts(context, refresh),
       ProfileView.help => _help(context),
@@ -524,6 +785,18 @@ class _ProfileTabState extends State<ProfileTab> {
       ProfileView.licenses => _document(context, '오픈소스 라이선스', licenses),
     };
   }
+
+  Widget _noticeList(BuildContext context, List<Notice> notices) =>
+      notices.isEmpty
+      ? const Center(child: Text('아직 공지가 없어요.'))
+      : _menu([
+          for (final (title, date, body) in notices)
+            _row(
+              title,
+              () => _infoSheet(context, title, date, body),
+              subtitle: date,
+            ),
+        ]);
 
   Widget _metrics(BuildContext context, StateSetter refresh) {
     final gap = goalGap;
@@ -535,6 +808,10 @@ class _ProfileTabState extends State<ProfileTab> {
     final energy = [macros.carbs * 4, macros.protein * 4, macros.fat * 9];
     final total = energy.fold(0, (a, b) => a + b);
     final kcal = calorieGoal;
+    final days = widget.dayCalories ?? const [677];
+    final average = days.isEmpty
+        ? null
+        : (days.reduce((a, b) => a + b) / days.length).round();
     return _page(
       context,
       '프로필',
@@ -549,7 +826,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   right: -4,
                   bottom: -4,
                   child: GestureDetector(
-                    onTap: () => _toast(context, '프로필 사진 변경은 준비 중이에요'),
+                    onTap: () => _changePhoto(context),
                     child: Container(
                       width: 28,
                       height: 28,
@@ -577,7 +854,7 @@ class _ProfileTabState extends State<ProfileTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(_name, style: _strong.copyWith(fontSize: 22)),
-                  const Text(_email, style: _small),
+                  Text(_email, style: _small),
                   Text('만 $_age세 · $_gender · ${_height}cm', style: _small),
                 ],
               ),
@@ -763,9 +1040,11 @@ class _ProfileTabState extends State<ProfileTab> {
             Expanded(
               child: _metricCard(
                 '최근 7일 평균 섭취',
-                '677',
+                average == null ? '-' : _thousands(average),
                 'kcal',
-                '기록한 7일 기준 · 목표 대비\n${_thousands(677 - kcal)}',
+                average == null
+                    ? '최근 7일 식단 기록이 없어요'
+                    : '기록한 ${days.length}일 기준\n${average == kcal ? '목표와 같아요' : '목표보다 ${_thousands((average - kcal).abs())} ${average < kcal ? '적어요' : '많아요'}'}',
               ),
             ),
           ],
@@ -1019,6 +1298,23 @@ class _ProfileTabState extends State<ProfileTab> {
       ),
     );
     if (saved != true || !mounted) return;
+    // 서버가 받는 항목(닉네임·성별·키·목표 체중)이 저장된 뒤에 화면에 반영한다.
+    // shortcut: 나이·활동량은 이 기기에만 저장(목표 칼로리는 아래에서 보낸다). 서버에 항목이 생기면 함께 보낸다
+    if (signedIn) {
+      if (context.mounted) _toast(context, '저장하는 중이에요');
+      try {
+        await updateProfile({
+          'nickname': fields[0].trim(),
+          'gender': gender.substring(0, 1),
+          'heightCm': double.parse(fields[2].trim()),
+          'targetWeight': double.parse(fields[3].trim()),
+        });
+      } on ApiException catch (e) {
+        if (context.mounted) _toast(context, e.message);
+        return;
+      }
+      if (!mounted) return;
+    }
     if (context.mounted) _toast(context, '저장되었어요');
     // 목표 칼로리를 직접 고치지 않았고 계산 재료가 바뀌었으면 권장 칼로리로 다시 계산한다.
     final recalc =
@@ -1038,6 +1334,15 @@ class _ProfileTabState extends State<ProfileTab> {
       if (recalc) _calories = recommendedCalories.toString();
     });
     refresh(() {});
+    // 목표 칼로리는 권장값 재계산까지 끝난 값을 보낸다(다른 기기에서도 같은 목표)
+    final calories = int.tryParse(_calories);
+    if (signedIn && calories != null && calories > 0) {
+      try {
+        await updateProfile({'dailyCalorieGoal': calories});
+      } on ApiException catch (e) {
+        if (context.mounted) _toast(context, e.message);
+      }
+    }
   }
 
   Future<void> _editAddress(
@@ -1185,7 +1490,9 @@ class _ProfileTabState extends State<ProfileTab> {
 
   void _password(BuildContext context) {
     final form = GlobalKey<FormState>();
+    var current = '';
     var password = '';
+    var saving = false;
     Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -1193,7 +1500,13 @@ class _ProfileTabState extends State<ProfileTab> {
           key: form,
           child: _page(context, '비밀번호 변경', [
             _menu([
-              _field('현재 비밀번호', '', (_) {}, secret: true, hint: '현재 비밀번호'),
+              _field(
+                '현재 비밀번호',
+                '',
+                (value) => current = value,
+                secret: true,
+                hint: '현재 비밀번호',
+              ),
               _field(
                 '새 비밀번호',
                 '',
@@ -1219,11 +1532,22 @@ class _ProfileTabState extends State<ProfileTab> {
             const SizedBox(height: 12),
             const Text('다른 서비스와 같은 비밀번호는 피해 주세요.', style: _small),
             const SizedBox(height: 16),
-            _action('변경하기', () {
-              if (form.currentState!.validate()) {
-                _toast(context, '비밀번호가 변경되었어요');
-                Navigator.pop(context);
+            _action('변경하기', () async {
+              if (saving || !form.currentState!.validate()) return;
+              if (signedIn) {
+                saving = true; // 두 번 눌러도 한 번만 보낸다
+                try {
+                  await changePassword(current, password);
+                } on ApiException catch (e) {
+                  if (context.mounted) _toast(context, e.message);
+                  return;
+                } finally {
+                  saving = false;
+                }
               }
+              if (!context.mounted) return;
+              _toast(context, '비밀번호가 변경되었어요');
+              Navigator.pop(context);
             }),
           ], back: '계정 관리'),
         ),
@@ -1233,6 +1557,8 @@ class _ProfileTabState extends State<ProfileTab> {
 
   void _withdraw(BuildContext context) {
     var acknowledged = false;
+    var deleting = false;
+    var password = '';
     String? reason;
     final form = GlobalKey<FormState>();
     Navigator.push<void>(
@@ -1258,12 +1584,13 @@ class _ProfileTabState extends State<ProfileTab> {
                   ]),
                   _bullet([
                     const TextSpan(text: '보유 포인트 '),
-                    TextSpan(text: '2,500P', style: _strong),
+                    TextSpan(
+                      text: pointsLabel(pointsNotifier.value),
+                      style: _strong,
+                    ),
                     const TextSpan(text: '가 소멸해요.'),
                   ]),
-                  _bullet([
-                    const TextSpan(text: "크루 피드의 게시물은 '탈퇴한 회원'으로 표시돼요."),
-                  ]),
+                  _bullet([const TextSpan(text: '작성한 게시물·댓글·좋아요도 함께 삭제돼요.')]),
                   _bullet([
                     const TextSpan(text: '주문 · 결제 기록은 관계 법령에 따라 일정 기간 보관돼요.'),
                   ]),
@@ -1337,13 +1664,19 @@ class _ProfileTabState extends State<ProfileTab> {
                 ]),
                 const SizedBox(height: 20),
                 _menu([
-                  _field('비밀번호 확인', '', (_) {}, secret: true, hint: '현재 비밀번호'),
+                  _field(
+                    '비밀번호 확인',
+                    '',
+                    (value) => password = value,
+                    secret: true,
+                    hint: '현재 비밀번호',
+                  ),
                 ]),
               ],
               back: '계정 관리',
               action: _action(
-                '탈퇴하기',
-                acknowledged
+                deleting ? '탈퇴 처리 중…' : '탈퇴하기',
+                acknowledged && !deleting
                     ? () async {
                         if (form.currentState!.validate() &&
                             await showConfirmPopup(
@@ -1353,7 +1686,18 @@ class _ProfileTabState extends State<ProfileTab> {
                               confirmLabel: '탈퇴하기',
                             ) &&
                             context.mounted) {
-                          // 서버 연결 전이라 기기에 저장된 내 정보만 지우고 로그인 화면으로 보낸다.
+                          // 서버 계정 삭제에 성공한 뒤에만 기기의 내 정보를 지운다.
+                          update(() => deleting = true);
+                          try {
+                            await deleteAccount(password);
+                          } on ApiException catch (e) {
+                            if (context.mounted) {
+                              update(() => deleting = false);
+                              showAppToast(context, e.message);
+                            }
+                            return;
+                          }
+                          if (!context.mounted) return;
                           resetUserData();
                           saveUserData();
                           Navigator.pushNamedAndRemoveUntil(
@@ -1394,7 +1738,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         photoIndex: -post.id % 15,
                         postId: post.id,
                         caption: post.caption,
-                        time: '방금 전',
+                        time: post.time,
                         store: postStore,
                       ),
                     ),
@@ -1467,7 +1811,7 @@ class _ProfileTabState extends State<ProfileTab> {
   Future<String?> _editPostText(BuildContext context, String current) =>
       showDialog<String>(
         context: context,
-        builder: (_) => _PostTextDialog(initial: current),
+        builder: (_) => PostTextDialog(initial: current),
       );
 
   Widget _help(BuildContext context) {
@@ -1486,6 +1830,8 @@ class _ProfileTabState extends State<ProfileTab> {
           subtitle: '평일 10:00~18:00 · 영업일 기준 1~2일 안에 답변해요',
           () {
             final form = GlobalKey<FormState>();
+            var content = '';
+            var sending = false;
             Navigator.push<void>(
               context,
               MaterialPageRoute(
@@ -1495,7 +1841,9 @@ class _ProfileTabState extends State<ProfileTab> {
                     context,
                     '1:1 문의',
                     [
-                      _menu([_field('문의 내용', '', (_) {}, lines: 5)]),
+                      _menu([
+                        _field('문의 내용', '', (v) => content = v, lines: 5),
+                      ]),
                       const SizedBox(height: 14),
                       const Text(
                         '평일 10:00~18:00 · 영업일 기준 1~2일 안에 답변해요.',
@@ -1503,10 +1851,19 @@ class _ProfileTabState extends State<ProfileTab> {
                       ),
                     ],
                     back: '고객센터',
-                    action: _action('문의하기', () {
-                      if (form.currentState!.validate()) {
+                    action: _action('문의하기', () async {
+                      if (sending || !form.currentState!.validate()) return;
+                      sending = true;
+                      try {
+                        // 로그인 전(예시 화면)에는 보낼 서버 계정이 없어 접수 안내만 한다
+                        if (signedIn) await sendInquiry(content.trim());
+                        if (!context.mounted) return;
                         _toast(context, '문의가 접수되었어요');
                         Navigator.pop(context);
+                      } on ApiException catch (e) {
+                        if (context.mounted) _toast(context, e.message);
+                      } finally {
+                        sending = false;
                       }
                     }),
                   ),
@@ -1918,6 +2275,46 @@ Widget _action(String title, VoidCallback? onPressed, {Color color = _green}) =>
 void _toast(BuildContext context, String message, {bool tab = false}) =>
     showAppToast(context, message, bottom: tab ? 48 : 131);
 
+/// 서버 공지 목록. 불러오는 중과 실패를 보여 준다.
+class _ServerNotices extends StatefulWidget {
+  const _ServerNotices({required this.builder});
+  final Widget Function(List<Notice>) builder;
+
+  @override
+  State<_ServerNotices> createState() => _ServerNoticesState();
+}
+
+class _ServerNoticesState extends State<_ServerNotices> {
+  late Future<List<Notice>> _request = fetchNotices();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _request,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Center(
+          child: Padding(
+            padding: EdgeInsets.all(32),
+            child: CircularProgressIndicator(),
+          ),
+        );
+      }
+      if (snapshot.data case final notices?) return widget.builder(notices);
+      return Column(
+        children: [
+          const Text('공지를 불러오지 못했어요.'),
+          TextButton(
+            onPressed: () => setState(() {
+              _request = fetchNotices();
+            }),
+            child: const Text('다시 시도'),
+          ),
+        ],
+      );
+    },
+  );
+}
+
 const _notices = [
   (
     '연속 기록 보상이 생겼어요',
@@ -2025,47 +2422,3 @@ void _infoSheet(BuildContext context, String title, String sub, String body) =>
         ),
       ),
     );
-
-// 게시물 내용 수정 다이얼로그. 빈 내용은 저장할 수 없다.
-class _PostTextDialog extends StatefulWidget {
-  const _PostTextDialog({required this.initial});
-
-  final String initial;
-
-  @override
-  State<_PostTextDialog> createState() => _PostTextDialogState();
-}
-
-class _PostTextDialogState extends State<_PostTextDialog> {
-  late final _controller = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('내용 수정'),
-    content: TextField(
-      controller: _controller,
-      autofocus: true,
-      minLines: 3,
-      maxLines: 6,
-      onChanged: (_) => setState(() {}),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('취소'),
-      ),
-      TextButton(
-        onPressed: _controller.text.trim().isEmpty
-            ? null
-            : () => Navigator.pop(context, _controller.text.trim()),
-        child: const Text('저장'),
-      ),
-    ],
-  );
-}

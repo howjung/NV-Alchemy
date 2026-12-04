@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'post_detail_screen.dart';
 import 'post_moderation.dart';
+import 'post_photo.dart';
+import 'user_avatar.dart';
+import 'user_profile_screen.dart';
 
 /// 크루 메인의 피드 게시물 한 개 (Figma SOC-03). 인스타그램 피드처럼
 /// 머리글, 사진, 좋아요·댓글·불꽃 보내기, 캡션, 시간 순서로 쌓인다.
@@ -19,8 +21,12 @@ class CrewPostCard extends StatelessWidget {
     required this.time,
     required this.store,
     required this.onOpen,
+    this.userId,
     super.key,
   });
+
+  /// 글쓴이 서버 번호. 있으면 사진을 보여 주고 이름을 누르면 프로필로 간다.
+  final int? userId;
 
   final int postId;
   final int photoIndex;
@@ -40,38 +46,38 @@ class CrewPostCard extends StatelessWidget {
     children: [
       Row(
         children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: const Color(0xFFEAF1ED),
-            child: Text(
-              shortName,
-              style: const TextStyle(fontSize: 12, color: AppTheme.primary),
-            ),
+          GestureDetector(
+            onTap: _openProfile(context),
+            child: UserAvatar(label: shortName, userId: userId),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  author,
-                  style: const TextStyle(
-                    color: AppTheme.primary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _openProfile(context),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    author,
+                    style: const TextStyle(
+                      color: AppTheme.primary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                Text(
-                  meta,
-                  style: const TextStyle(color: AppTheme.muted, fontSize: 12),
-                ),
-              ],
+                  Text(
+                    meta,
+                    style: const TextStyle(color: AppTheme.muted, fontSize: 12),
+                  ),
+                ],
+              ),
             ),
           ),
           AppMenu<String>(
             tooltip: '게시물 메뉴',
             width: 164,
-            items: postMenuItems(mine: postId < 0),
+            items: postMenuItems(mine: postId < 0, postId: postId),
             onSelected: (action) =>
                 handlePostMenu(context, action: action, postId: postId),
             child: const Padding(
@@ -89,10 +95,7 @@ class CrewPostCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              SvgPicture.asset(
-                'assets/images/social_$photoIndex.svg',
-                fit: BoxFit.cover,
-              ),
+              PostPhoto(index: photoIndex, postId: postId),
               Semantics(
                 button: true,
                 label: '게시물 상세 보기',
@@ -123,4 +126,9 @@ class CrewPostCard extends StatelessWidget {
       Text(time, style: const TextStyle(color: AppTheme.muted, fontSize: 12)),
     ],
   );
+
+  VoidCallback? _openProfile(BuildContext context) {
+    final id = userId;
+    return id == null ? null : () => openUserProfile(context, id, author);
+  }
 }

@@ -1,20 +1,50 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../core/api/record_api.dart';
 import '../../../core/state/moderation.dart';
+import '../../../core/state/my_posts.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'post_moderation.dart';
+import 'user_avatar.dart';
+import 'user_profile_screen.dart';
+import '../../../core/state/avatars.dart';
+import 'post_photo.dart';
 
 // Figma에 없는 상태(채워진 하트, 보낸 뒤 불꽃 버튼, 댓글 시트)에 쓰는 임시 색.
 const _heart = Color(0xFFD9534F);
 const _soft = Color(0xFFEDF3EF);
 
 class PostComment {
-  const PostComment(this.author, this.text);
+  const PostComment(
+    this.author,
+    this.text, {
+    this.id,
+    this.userId,
+    this.time,
+    this.mine = false,
+  });
+
+  /// 서버 댓글이면 채워진다(샘플·로그인 전은 null).
+  PostComment.fromServer(ServerComment c)
+    : this(
+        c.author,
+        c.text,
+        id: c.id,
+        userId: c.userId,
+        time: relativeTime(c.createdAt),
+        mine: c.mine,
+      );
 
   final String author;
   final String text;
+  final int? id;
+  final int? userId;
+  final String? time;
+
+  /// 내가 쓴 댓글인지(삭제 메뉴를 보여 준다).
+  final bool mine;
 }
 
 class _PostState {
@@ -29,7 +59,11 @@ class _PostState {
   bool liked = false;
   int likes;
   bool flameSent = false;
+  bool liking = false; // 서버 응답을 기다리는 중이면 다음 탭을 무시한다(연타로 숫자가 튀지 않게)
   final List<PostComment> comments;
+
+  /// 서버가 알려 준 댓글 수. 댓글 목록을 받기 전에도 맞는 수를 보여 주려고 둔다.
+  int? count;
 }
 
 /// 게시물별 좋아요·불꽃·댓글 상태. 서버가 없어 앱 실행 중에만 유지된다.
@@ -49,13 +83,57 @@ class PostInteractionStore extends ChangeNotifier {
   void seed(
     int post, {
     required int likes,
-    required List<PostComment> comments,
-  }) => _posts[post] = _PostState(likes: likes, comments: [...comments]);
+    List<PostComment> comments = const [],
+    bool liked = false,
+    int? commentCount,
+  }) => _posts[post] = _PostState(likes: likes, comments: [...comments])
+    ..liked = liked
+    ..count = commentCount;
+
+  /// 로그인했고 서버 게시물이면 서버가 기준이다. 샘플·로그인 전은 앱 안에서만 센다.
+  bool _remote(int post) => serverIdOf(post) != null;
+
+  /// 서버 게시물의 댓글을 불러온다. 실패하면 있던 목록을 그대로 둔다.
+  Future<void> loadComments(int post) async {
+    final id = serverIdOf(post);
+    if (id == null) return;
+    try {
+      final rows = await fetchComments(id);
+      final state = _of(post);
+      state.comments
+        ..clear()
+        ..addAll([for (final c in rows) PostComment.fromServer(c)]);
+      photoUsers.addAll([
+        for (final c in rows)
+          if (c.authorHasPhoto) c.userId,
+      ]);
+      state.count = rows.length;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  /// 댓글 삭제(내 댓글, 또는 내 글의 댓글). 실패하면 그대로 두고 false.
+  Future<bool> removeComment(int post, PostComment comment) async {
+    final id = serverIdOf(post);
+    final commentId = comment.id;
+    if (id == null || commentId == null) return false;
+    try {
+      await deleteCommentRecord(id, commentId);
+    } catch (_) {
+      return false;
+    }
+    final state = _of(post);
+    state.comments.remove(comment);
+    if (state.count != null) state.count = state.count! - 1;
+    notifyListeners();
+    return true;
+  }
 
   bool isLiked(int post) => _of(post).liked;
   int likeCount(int post) => _of(post).likes;
   bool isFlameSent(int post) => _of(post).flameSent;
   List<PostComment> comments(int post) => List.unmodifiable(_of(post).comments);
+  int commentCount(int post) => _of(post).count ?? _of(post).comments.length;
 
   void clear() {
     _posts.clear();
@@ -64,9 +142,28 @@ class PostInteractionStore extends ChangeNotifier {
 
   void toggleLike(int post) {
     final state = _of(post);
+    if (state.liking) return;
     state.liked = !state.liked;
     state.likes += state.liked ? 1 : -1;
     notifyListeners();
+    final id = serverIdOf(post);
+    if (id == null) return;
+    // 바로 보여 주고, 서버 값으로 맞춘다. 실패하면 원래대로 되돌린다.
+    state.liking = true;
+    toggleLikeRecord(id)
+        .whenComplete(() => state.liking = false)
+        .then(
+          (result) {
+            state.liked = result.liked;
+            state.likes = result.likes;
+            notifyListeners();
+          },
+          onError: (_) {
+            state.liked = !state.liked;
+            state.likes += state.liked ? 1 : -1;
+            notifyListeners();
+          },
+        );
   }
 
   void sendFlame(int post) {
@@ -74,12 +171,28 @@ class PostInteractionStore extends ChangeNotifier {
     if (state.flameSent) return;
     state.flameSent = true;
     notifyListeners();
+    // shortcut: 보낸 표시는 앱 안에만 있어 다시 켜면 또 보낼 수 있다. 서버에 불꽃을 저장할 때 막는다
+    final id = serverIdOf(post);
+    // 알림만 가므로 실패해도 화면은 그대로 둔다
+    if (id != null) sendFlameRecord(id).catchError((_) {});
   }
 
-  void addComment(int post, String text) {
+  Future<void> addComment(int post, String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
-    _of(post).comments.add(PostComment('나', trimmed));
+    if (_remote(post)) {
+      try {
+        final saved = await addCommentRecord(serverIdOf(post)!, trimmed);
+        final state = _of(post);
+        state.comments.add(PostComment.fromServer(saved));
+        if (saved.authorHasPhoto) photoUsers.add(saved.userId);
+        if (state.count != null) state.count = state.count! + 1;
+      } catch (_) {
+        return; // 저장하지 못한 댓글은 보여 주지 않는다
+      }
+    } else {
+      _of(post).comments.add(PostComment('나', trimmed));
+    }
     notifyListeners();
   }
 }
@@ -99,6 +212,33 @@ const _seedComments = [
 void resetPostStore() => postStore
   ..clear()
   ..seed(1, likes: 7, comments: _seedComments);
+
+/// 서버 게시물의 상세를 열면 댓글을 한 번 불러온다. 샘플·로그인 전이면 아무것도 하지 않는다.
+class _LoadComments extends StatefulWidget {
+  const _LoadComments({
+    required this.store,
+    required this.post,
+    required this.child,
+  });
+
+  final PostInteractionStore store;
+  final int post;
+  final Widget child;
+
+  @override
+  State<_LoadComments> createState() => _LoadCommentsState();
+}
+
+class _LoadCommentsState extends State<_LoadComments> {
+  @override
+  void initState() {
+    super.initState();
+    widget.store.loadComments(widget.post);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
 
 /// 소셜 07 게시물 상세.
 class PostDetailScreen extends StatelessWidget {
@@ -120,7 +260,13 @@ class PostDetailScreen extends StatelessWidget {
   final int? postId;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => _LoadComments(
+    store: store,
+    post: postId ?? photoIndex,
+    child: _scaffold(context),
+  );
+
+  Widget _scaffold(BuildContext context) => Scaffold(
     backgroundColor: Colors.white,
     body: SafeArea(
       child: Center(
@@ -157,7 +303,10 @@ class PostDetailScreen extends StatelessWidget {
                       tooltip: '게시물 메뉴',
                       offset: const Offset(-88, -14),
                       width: 164,
-                      items: postMenuItems(mine: (postId ?? photoIndex) < 0),
+                      items: postMenuItems(
+                        mine: (postId ?? photoIndex) < 0,
+                        postId: postId ?? photoIndex,
+                      ),
                       onSelected: (action) => handlePostMenu(
                         context,
                         action: action,
@@ -179,23 +328,46 @@ class PostDetailScreen extends StatelessWidget {
               const SizedBox(height: 3),
               Padding(
                 padding: const EdgeInsets.only(left: 2),
-                child: Row(
-                  children: [
-                    const CircleAvatar(
-                      radius: 24,
-                      backgroundColor: AppTheme.border,
-                      child: Icon(Icons.person, color: Colors.white, size: 35),
-                    ),
-                    const SizedBox(width: 14),
-                    Text(
+                // 서버 글이면 글쓴이 사진을 보여 주고, 누르면 그 사람 프로필로 간다
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: switch (postAuthorIds[postId ?? photoIndex]) {
+                    final int id => () => openUserProfile(
+                      context,
+                      id,
                       authorOf(postId ?? photoIndex),
-                      style: const TextStyle(
-                        color: AppTheme.primary,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                      ),
                     ),
-                  ],
+                    null => null,
+                  },
+                  child: Row(
+                    children: [
+                      switch (postAuthorIds[postId ?? photoIndex]) {
+                        final int id => UserAvatar(
+                          label: initialOf(authorOf(postId ?? photoIndex)),
+                          userId: id,
+                          radius: 24,
+                        ),
+                        null => const CircleAvatar(
+                          radius: 24,
+                          backgroundColor: AppTheme.border,
+                          child: Icon(
+                            Icons.person,
+                            color: Colors.white,
+                            size: 35,
+                          ),
+                        ),
+                      },
+                      const SizedBox(width: 14),
+                      Text(
+                        authorOf(postId ?? photoIndex),
+                        style: const TextStyle(
+                          color: AppTheme.primary,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 24),
@@ -203,10 +375,7 @@ class PostDetailScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
                 child: AspectRatio(
                   aspectRatio: 1,
-                  child: SvgPicture.asset(
-                    'assets/images/social_$photoIndex.svg',
-                    fit: BoxFit.cover,
-                  ),
+                  child: PostPhoto(index: photoIndex, postId: postId),
                 ),
               ),
               // 행 높이 44(터치 영역) 안에서 불꽃 버튼(38)이 Figma 위치에 오도록 17.
@@ -247,7 +416,7 @@ class PostActionRow extends StatelessWidget {
     builder: (context, _) => _ActionRow(
       liked: store.isLiked(postId),
       likes: store.likeCount(postId),
-      comments: store.comments(postId).length,
+      comments: store.commentCount(postId),
       flameSent: store.isFlameSent(postId),
       onLike: () => store.toggleLike(postId),
       onComment: () => showModalBottomSheet<void>(
@@ -431,6 +600,24 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     super.dispose();
   }
 
+  VoidCallback? _profile(PostComment comment) {
+    final id = comment.userId;
+    return id == null
+        ? null
+        : () => openUserProfile(context, id, comment.author);
+  }
+
+  Future<void> _remove(PostComment comment) async {
+    final ok = await showConfirmPopup(
+      context,
+      title: '댓글을 삭제할까요?',
+      confirmLabel: '삭제하기',
+    );
+    if (!ok || !mounted) return;
+    final done = await widget.store.removeComment(widget.post, comment);
+    if (mounted) showAppToast(context, done ? '댓글을 삭제했어요.' : '삭제하지 못했어요.');
+  }
+
   void _submit() {
     widget.store.addComment(widget.post, _controller.text);
     _controller.clear();
@@ -479,26 +666,50 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                   itemBuilder: (_, i) => Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const CircleAvatar(
-                        radius: 18,
-                        backgroundColor: AppTheme.border,
-                        child: Icon(
-                          Icons.person,
-                          color: Colors.white,
-                          size: 26,
-                        ),
+                      GestureDetector(
+                        onTap: _profile(comments[i]),
+                        child: comments[i].userId == null
+                            ? const CircleAvatar(
+                                radius: 18,
+                                backgroundColor: AppTheme.border,
+                                child: Icon(
+                                  Icons.person,
+                                  color: Colors.white,
+                                  size: 26,
+                                ),
+                              )
+                            : UserAvatar(
+                                label: initialOf(comments[i].author),
+                                userId: comments[i].userId,
+                              ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              comments[i].author,
-                              style: const TextStyle(
-                                color: AppTheme.primary,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
+                            GestureDetector(
+                              onTap: _profile(comments[i]),
+                              child: Text.rich(
+                                TextSpan(
+                                  text: comments[i].author,
+                                  style: const TextStyle(
+                                    color: AppTheme.primary,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  children: [
+                                    if (comments[i].time case final time?)
+                                      TextSpan(
+                                        text: '  $time',
+                                        style: const TextStyle(
+                                          color: AppTheme.muted,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w400,
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -512,6 +723,17 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                           ],
                         ),
                       ),
+                      // 내 댓글이거나 내 글이면 지울 수 있다(서버가 다시 확인한다)
+                      if (comments[i].id != null &&
+                          (comments[i].mine || widget.post < 0))
+                        TextButton(
+                          onPressed: () => _remove(comments[i]),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppTheme.muted,
+                            minimumSize: const Size(44, 32),
+                          ),
+                          child: const Text('삭제'),
+                        ),
                     ],
                   ),
                 );
@@ -526,11 +748,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                 Expanded(
                   child: TextField(
                     controller: _controller,
+                    maxLength: 200, // 서버 제한과 같다
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _submit(),
                     decoration: const InputDecoration(
                       hintText: '댓글을 입력하세요.',
                       isDense: true,
+                      counterText: '',
                     ),
                   ),
                 ),

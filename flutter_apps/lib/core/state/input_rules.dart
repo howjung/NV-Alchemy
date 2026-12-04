@@ -24,3 +24,12 @@ String? rangeError(
   }
   return null;
 }
+
+/// 오늘 기준 만 나이.
+int ageOf(DateTime birthday) {
+  final now = DateTime.now();
+  final hadBirthday =
+      now.month > birthday.month ||
+      (now.month == birthday.month && now.day >= birthday.day);
+  return now.year - birthday.year - (hadBirthday ? 0 : 1);
+}

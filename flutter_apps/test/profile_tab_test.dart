@@ -35,7 +35,12 @@ Future<void> _open(WidgetTester tester, String row) async {
 
 void main() {
   // 배송지·카드·구독은 앱 전체가 공유하므로 테스트마다 처음 상태로 돌린다.
-  setUp(resetUserData);
+  // 배송지·카드는 처음에 비어 있어서, 이 화면 테스트에서는 하나씩 넣고 시작한다
+  setUp(() {
+    resetUserData();
+    userAddresses.add(['집', '홍길동', '010-1234-5678', '서울특별시 강남구 테헤란로 123', '101동 1001호']);
+    userCards.add('신한카드 ···· 1234');
+  });
 
   testWidgets('logout asks first and cancel keeps the screen', (tester) async {
     await _pump(tester);
@@ -143,7 +148,7 @@ void main() {
     // Figma 안내 4줄, 구독 경고, 이유 5개
     expect(find.textContaining('프로필 정보가 모두 삭제되고'), findsOneWidget);
     expect(find.textContaining('보유 포인트 2,500P가 소멸해요.'), findsOneWidget);
-    expect(find.textContaining("'탈퇴한 회원'으로 표시돼요"), findsOneWidget);
+    expect(find.textContaining('게시물·댓글·좋아요도 함께 삭제돼요'), findsOneWidget);
     expect(find.textContaining('관계 법령에 따라'), findsOneWidget);
     expect(find.textContaining('진행 중인 정기 구독이 있어요.'), findsOneWidget);
     expect(find.text('정기 구독을 해지'), findsOneWidget);

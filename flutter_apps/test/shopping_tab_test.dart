@@ -18,7 +18,12 @@ Future<void> _openCart(WidgetTester tester) async {
 }
 
 void main() {
-  setUp(resetUserData);
+  // 배송지·카드는 처음에 비어 있어서, 이 화면 테스트에서는 하나씩 넣고 시작한다
+  setUp(() {
+    resetUserData();
+    userAddresses.add(['집', '홍길동', '010-1234-5678', '서울특별시 강남구 테헤란로 123', '101동 1001호']);
+    userCards.add('신한카드 ···· 1234');
+  });
 
   testWidgets('category and sort use the Figma dropdown menus', (tester) async {
     await _pump(tester);

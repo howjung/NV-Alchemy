@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../../../core/api/auth_api.dart';
+import '../../../core/api/record_api.dart';
 import '../../../core/theme/app_theme.dart';
 
 const homeMealTypes = ['아침', '점심', '저녁', '간식'];
@@ -8,6 +11,18 @@ const _labels = ['음식명', '칼로리', '탄수화물', '단백질', '지방'
 const _units = ['', 'kcal', 'g', 'g', 'g'];
 
 typedef HomeMeal = ({String type, List<String> values});
+
+/// 사진을 찍거나 고른 뒤 서버에서 분석한 [이름, 칼로리, 탄수화물, 단백질, 지방]. 취소하면 null.
+/// 해상도와 화질을 낮춰 올려서 업로드가 가볍고 HEIC도 JPEG로 바뀐다. 테스트에서 바꿔 끼운다.
+@visibleForTesting
+Future<List<String>?> Function(bool camera) photoToMealValues = (camera) async {
+  final photo = await ImagePicker().pickImage(
+    source: camera ? ImageSource.camera : ImageSource.gallery,
+    maxWidth: 1280,
+    imageQuality: 85,
+  );
+  return photo == null ? null : analyzeFoodPhoto(await photo.readAsBytes());
+};
 
 class HomeMealSheet extends StatefulWidget {
   const HomeMealSheet({
@@ -61,9 +76,68 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
     ));
   }
 
-  // 음식 DB·사진 연동 전 임시 안내. 시트가 토스트를 가리므로 시트 안에 문구를 보여 준다.
-  bool _soon = false;
-  void _comingSoon() => setState(() => _soon = true);
+  // 사진 분석 상태. 시트가 토스트를 가리므로 결과 안내는 시트 안에 문구로 보여 준다.
+  bool _analyzing = false;
+  String? _note;
+
+  /// 사진을 찍거나 골라 분석하고 다섯 칸을 채운다. 수치는 추정치라 칸은 그대로 고칠 수 있다.
+  Future<void> _photo() async {
+    if (_analyzing) return;
+    final camera = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('사진 찍기'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+            ListTile(
+              title: const Text('앨범에서 고르기'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (camera == null || !mounted) return;
+    setState(() {
+      _analyzing = true;
+      _note = null;
+    });
+    try {
+      final values = await photoToMealValues(camera);
+      if (values == null || !mounted) return; // 사진 고르기를 취소함
+      setState(() {
+        for (var i = 0; i < _fields.length; i++) {
+          _fields[i].text = values[i];
+        }
+        _note = 'AI 추정치예요. 맞는지 확인하고 고쳐 주세요.';
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _note = e.message);
+    } on PlatformException {
+      if (mounted) setState(() => _note = '사진을 가져오지 못했어요. 접근 권한을 확인해 주세요.');
+    } finally {
+      if (mounted) setState(() => _analyzing = false);
+    }
+  }
+
+  /// 음식 DB에서 고른 음식과 먹은 양으로 다섯 칸을 채운다. 칸은 그대로 고칠 수 있다.
+  Future<void> _pickFood() async {
+    final picked = await showModalBottomSheet<List<String>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const _FoodSearchSheet(),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      for (var i = 0; i < _fields.length; i++) {
+        _fields[i].text = picked[i];
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -140,10 +214,10 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
         ),
         const SizedBox(height: 12),
         _MealSheetRow(
-          onTap: _comingSoon,
+          onTap: _photo,
           icon: Icons.photo_camera_outlined,
           title: '사진',
-          subtitle: '찍은 음식을 사진으로 남겨 두세요',
+          subtitle: _analyzing ? '분석하는 중이에요…' : '찍은 음식을 분석해 칸을 채워요',
         ),
         const SizedBox(height: 14),
         DecoratedBox(
@@ -194,16 +268,16 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
         ),
         const SizedBox(height: 12),
         _MealSheetRow(
-          onTap: _comingSoon,
+          onTap: _pickFood,
           icon: Icons.search,
           title: '음식 DB에서 찾기',
         ),
-        if (_soon)
-          const Padding(
-            padding: EdgeInsets.only(top: 10),
+        if (_note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
             child: Text(
-              '사진과 음식 DB 검색은 준비 중이에요. 지금은 직접 입력해 주세요.',
-              style: TextStyle(color: AppTheme.muted, fontSize: 12),
+              _note!,
+              style: const TextStyle(color: AppTheme.muted, fontSize: 12),
             ),
           ),
       ],
@@ -261,4 +335,165 @@ class _MealSheetRow extends StatelessWidget {
       ),
     ),
   );
+}
+
+String _scaled(double value, int amount) =>
+    (value * amount / 100).round().toString();
+
+/// 음식 DB 검색. 고르면 [이름, 칼로리, 탄수화물, 단백질, 지방]을 먹은 양에 맞춰 돌려준다.
+class _FoodSearchSheet extends StatefulWidget {
+  const _FoodSearchSheet();
+
+  @override
+  State<_FoodSearchSheet> createState() => _FoodSearchSheetState();
+}
+
+class _FoodSearchSheetState extends State<_FoodSearchSheet> {
+  final _query = TextEditingController();
+  // 비워 두면 음식마다 1인분으로 계산한다
+  final _amount = TextEditingController();
+  List<Food>? _foods; // null이면 아직 못 받았다
+  String? _error;
+  var _request = 0; // 늦게 온 이전 검색 결과를 버리기 위한 번호
+
+  @override
+  void initState() {
+    super.initState();
+    _search();
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    final request = ++_request;
+    setState(() => _error = null);
+    try {
+      final foods = await searchFoods(_query.text.trim());
+      if (mounted && request == _request) setState(() => _foods = foods);
+    } on ApiException catch (e) {
+      if (mounted && request == _request) setState(() => _error = e.message);
+    }
+  }
+
+  Widget _body(int? typed) {
+    final error = _error;
+    if (error != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(error),
+            TextButton(onPressed: _search, child: const Text('다시 시도')),
+          ],
+        ),
+      );
+    }
+    final foods = _foods;
+    if (foods == null) return const Center(child: CircularProgressIndicator());
+    if (foods.isEmpty) {
+      return const Center(
+        child: Text('검색 결과가 없어요', style: TextStyle(color: AppTheme.muted)),
+      );
+    }
+    return ListView(
+      children: [
+        for (final food in foods)
+          if (typed ?? food.serving.round() case final amount)
+            ListTile(
+              enabled: amount > 0,
+              title: Text(food.name),
+              subtitle: Text(
+                '${typed == null ? '1인분 ' : ''}$amount${food.unit} · ${_scaled(food.calories, amount)}kcal · '
+                '탄 ${_scaled(food.carbs, amount)}g · '
+                '단 ${_scaled(food.protein, amount)}g · '
+                '지 ${_scaled(food.fat, amount)}g',
+              ),
+              onTap: () => Navigator.pop(context, [
+                food.name,
+                _scaled(food.calories, amount),
+                _scaled(food.carbs, amount),
+                _scaled(food.protein, amount),
+                _scaled(food.fat, amount),
+              ]),
+            ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final typed = int.tryParse(_amount.text);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        MediaQuery.viewInsetsOf(context).bottom + 16,
+      ),
+      child: SizedBox(
+        height: 440,
+        child: Column(
+          children: [
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('닫기'),
+                ),
+                const Expanded(
+                  child: Text(
+                    '음식 DB에서 찾기',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(width: 64),
+              ],
+            ),
+            TextField(
+              controller: _query,
+              onChanged: (_) => _search(),
+              decoration: const InputDecoration(hintText: '음식 이름 (예: 김치찌개)'),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Text('먹은 양'),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _amount,
+                    textAlign: TextAlign.end,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      suffixText: 'g(ml)',
+                      hintText: '1인분',
+                      errorText: typed == 0 ? '1 이상 입력해 주세요' : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Expanded(child: _body(typed)),
+            // 공공데이터 출처 표시
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                '출처: 식품의약품안전처 식품영양성분 데이터베이스(K-FCDB)',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTheme.muted, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

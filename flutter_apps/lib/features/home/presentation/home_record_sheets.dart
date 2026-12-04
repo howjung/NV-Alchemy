@@ -37,9 +37,15 @@ Future<T?> showHomeSheet<T>(BuildContext context, Widget child) =>
     );
 
 class WeightRecordSheet extends StatefulWidget {
-  const WeightRecordSheet({required this.weight, this.date, super.key});
+  const WeightRecordSheet({
+    required this.weight,
+    this.date,
+    this.previous,
+    super.key,
+  });
   final DateTime? date;
   final double weight;
+  final double? previous; // 어제 체중. 있으면 차이를 보여 준다
 
   @override
   State<WeightRecordSheet> createState() => _WeightRecordSheetState();
@@ -77,7 +83,10 @@ class _WeightRecordSheetState extends State<WeightRecordSheet> {
   @override
   Widget build(BuildContext context) {
     final weight = _weight;
-    final difference = weight == null ? null : weight - 68.5;
+    final previous = widget.previous;
+    final difference = weight == null || previous == null
+        ? null
+        : weight - previous;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -155,7 +164,7 @@ class _WeightRecordSheetState extends State<WeightRecordSheet> {
                 ],
               ),
               const SizedBox(height: 6),
-              if (widget.date == null && difference != null)
+              if (difference != null)
                 Text(
                   '어제보다 ${difference > 0 ? '+' : ''}${difference.toStringAsFixed(1)}kg',
                   style: const TextStyle(

@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/api/auth_api.dart';
+import '../../../core/api/record_api.dart';
+import '../../../core/state/user_data.dart';
 import '../../../core/state/body_metrics.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/antifreeze_widgets.dart';
+import '../../../core/widgets/app_overlays.dart';
 import '../../../core/widgets/app_screen_frame.dart';
 import '../../home/presentation/home_meal_sheet.dart';
 import '../../home/presentation/home_record_sheets.dart';
@@ -11,6 +15,9 @@ import '../../home/presentation/home_record_sheets.dart';
 class RecordsTab extends StatefulWidget {
   const RecordsTab({
     required this.onOpenShop,
+    required this.today,
+    required this.height,
+    required this.defaultWeight,
     required this.mealsByDate,
     required this.onMealSaved,
     required this.onMealDeleted,
@@ -20,11 +27,14 @@ class RecordsTab extends StatefulWidget {
   });
 
   final VoidCallback onOpenShop;
+  final DateTime today;
+  final double height; // cm, BMI 계산용
+  final double defaultWeight; // 기록이 없는 날의 시트 초깃값
   final Map<DateTime, Map<String, HomeMeal>> mealsByDate;
-  final void Function(DateTime, HomeMeal) onMealSaved;
-  final void Function(DateTime, String) onMealDeleted;
+  final Future<String?> Function(DateTime, HomeMeal) onMealSaved;
+  final Future<String?> Function(DateTime, String) onMealDeleted;
   final Map<DateTime, double> weights;
-  final void Function(DateTime, double) onWeightSaved;
+  final Future<String?> Function(DateTime, double) onWeightSaved;
 
   @override
   State<RecordsTab> createState() => _RecordsTabState();
@@ -35,17 +45,32 @@ class _RecordsTabState extends State<RecordsTab> {
   static const _line = Color(0xFFDCE9E6);
   static const _muted = TextStyle(color: AppTheme.muted, fontSize: 13);
   static const _bold = TextStyle(fontSize: 16, fontWeight: FontWeight.w700);
-  DateTime _date = DateTime(2026, 10, 21);
+  late DateTime _date = widget.today;
   static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+
+  @override
+  void didUpdateWidget(RecordsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 오늘을 보고 있었다면 날짜가 바뀌어도 오늘을 따라간다.
+    if (_date == oldWidget.today) _date = widget.today;
+  }
+
+  Future<void> _save(Future<String?> request) async {
+    final error = await request;
+    if (mounted && error != null) showAppToast(context, error);
+  }
 
   Future<void> _recordWeight() async {
     final date = _date;
     final value = await showHomeSheet<double>(
       context,
-      WeightRecordSheet(weight: widget.weights[date] ?? 68.2, date: date),
+      WeightRecordSheet(
+        weight: widget.weights[date] ?? widget.defaultWeight,
+        date: date,
+      ),
     );
     if (!mounted || value == null) return;
-    widget.onWeightSaved(date, value);
+    await _save(widget.onWeightSaved(date, value));
   }
 
   Future<void> _recordMeal(String type) async {
@@ -59,10 +84,45 @@ class _RecordsTabState extends State<RecordsTab> {
       ),
     );
     if (!mounted || meal == null) return;
-    widget.onMealSaved(date, meal);
+    await _save(widget.onMealSaved(date, meal));
+  }
+
+  /// 이 날의 남은 칼로리·탄단지(목표 - 먹은 양). 음수는 초과.
+  List<(String, String)> _calc() {
+    final meals = widget.mealsByDate[_date] ?? const <String, HomeMeal>{};
+    int eaten(int i) => meals.values.fold(
+      0,
+      (sum, meal) => sum + (int.tryParse(meal.values[i]) ?? 0),
+    );
+    final goal = macroGoals;
+    String gap(String name, int goalG, int eatenG, String more) {
+      final left = goalG - eatenG;
+      return left >= 0 ? '${left}g $more' : '${-left}g 초과';
+    }
+
+    final kcal = calorieGoal - eaten(1);
+    return [
+      (kcal >= 0 ? '남은 칼로리' : '초과 칼로리', '${thousands(kcal.abs())} kcal'),
+      ('단백질', gap('단백질', goal.protein, eaten(3), '더 필요')),
+      ('탄수화물', gap('탄수화물', goal.carbs, eaten(2), '남음')),
+      ('지방', gap('지방', goal.fat, eaten(4), '남음')),
+      ('선호 식단', userProfile['food'] ?? '혼합'),
+    ];
   }
 
   Future<void> _showAiRecommendation() async {
+    // 로그인하면 문장은 서버(Gemini), 숫자는 앱이 계산한다. 예시 화면은 Figma 값을 그대로 둔다.
+    final live = signedIn;
+    final tip = live ? fetchTip() : null;
+    final rows = live
+        ? _calc()
+        : const [
+            ('남은 칼로리', '1,502 kcal'),
+            ('단백질', '53g 더 필요'),
+            ('탄수화물', '110g 남음'),
+            ('지방', '24g 남음'),
+            ('선호 식단', '밀키트 위주'),
+          ];
     final openShop = await showModalBottomSheet<bool>(
       context: context,
       constraints: BoxConstraints(maxWidth: AppScreenFrame.figmaSize.width),
@@ -109,22 +169,36 @@ class _RecordsTabState extends State<RecordsTab> {
                 ],
               ),
               const SizedBox(height: 12),
-              _aiCard(const Color(0xFFEEEDFC), [
-                const Text('저녁은 단백질 위주,\n600kcal 이하가 좋아요', style: _bold),
-                const SizedBox(height: 6),
-                const Text('오늘 남은 칼로리와 영양소를 보고 AI가 골랐어요.', style: _muted),
-              ]),
+              if (tip == null)
+                _aiCard(const Color(0xFFEEEDFC), [
+                  const Text('저녁은 단백질 위주,\n600kcal 이하가 좋아요', style: _bold),
+                  const SizedBox(height: 6),
+                  const Text('오늘 남은 칼로리와 영양소를 보고 AI가 골랐어요.', style: _muted),
+                ])
+              else
+                FutureBuilder(
+                  future: tip,
+                  builder: (context, snapshot) => switch (snapshot) {
+                    AsyncSnapshot(hasData: true, :final data!) => _aiCard(
+                      const Color(0xFFEEEDFC),
+                      [
+                        Text(data.title, style: _bold),
+                        const SizedBox(height: 6),
+                        Text(data.body, style: _muted),
+                      ],
+                    ),
+                    // 실패하면 AI 문장만 숨긴다(PRD 6.1). 계산한 숫자는 그대로 보여 준다.
+                    AsyncSnapshot(hasError: true) => const SizedBox.shrink(),
+                    _ => _aiCard(const Color(0xFFEEEDFC), const [
+                      Center(child: CircularProgressIndicator()),
+                    ]),
+                  },
+                ),
               const SizedBox(height: 12),
               _aiCard(Colors.white, [
                 const Text('이렇게 계산했어요', style: _bold),
                 const SizedBox(height: 6),
-                for (final (label, value) in const [
-                  ('남은 칼로리', '1,502 kcal'),
-                  ('단백질', '53g 더 필요'),
-                  ('탄수화물', '110g 남음'),
-                  ('지방', '24g 남음'),
-                  ('선호 식단', '밀키트 위주'),
-                ])
+                for (final (label, value) in rows)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(
@@ -367,9 +441,13 @@ class _RecordsTabState extends State<RecordsTab> {
   @override
   Widget build(BuildContext context) {
     final monday = _date.subtract(Duration(days: _date.weekday - 1));
-    final sample = _date == DateTime(2026, 10, 21);
+    // 로그인 전은 예시 날짜에만, 로그인하면 오늘에만 보여 준다(서버 추천이 오늘 식단 기준이라서).
+    final sample = signedIn
+        ? _date == widget.today
+        : _date == DateTime(2026, 10, 21);
     final weight = widget.weights[_date];
-    final bmi = weight == null ? null : weight / (1.72 * 1.72);
+    final meters = widget.height / 100;
+    final bmi = weight == null ? null : weight / (meters * meters);
     final meals = widget.mealsByDate[_date] ?? const <String, HomeMeal>{};
     int total(int index) => meals.values.fold(
       0,
@@ -381,214 +459,240 @@ class _RecordsTabState extends State<RecordsTab> {
       bottom: false,
       child: DefaultTextStyle.merge(
         style: const TextStyle(color: AppTheme.primary),
-        child: ListView(
-          key: const PageStorageKey('records'),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        child: Column(
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
+            // 제목·월·주간 날짜는 스크롤해도 맨 위에 남긴다.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: Column(
+                children: [
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '${_date.month}월 ${_date.day}일 ${_weekdays[_date.weekday - 1]}요일',
-                        style: _muted,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${_date.month}월 ${_date.day}일 ${_weekdays[_date.weekday - 1]}요일',
+                              style: _muted,
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              '기록',
+                              style: TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        '기록',
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
+                      IconButton(
+                        tooltip: '날짜 선택',
+                        onPressed: _pickDate,
+                        icon: const Icon(
+                          Icons.calendar_today_outlined,
+                          size: 20,
                         ),
                       ),
                     ],
                   ),
-                ),
-                IconButton(
-                  tooltip: '날짜 선택',
-                  onPressed: _pickDate,
-                  icon: const Icon(Icons.calendar_today_outlined, size: 20),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: Text('${_date.year}년 ${_date.month}월', style: _bold),
-                ),
-                for (final offset in [-7, 7])
-                  IconButton(
-                    tooltip: offset < 0 ? '이전 주' : '다음 주',
-                    onPressed: () => setState(
-                      () => _date = _date.add(Duration(days: offset)),
-                    ),
-                    icon: Icon(
-                      offset < 0 ? Icons.chevron_left : Icons.chevron_right,
-                    ),
-                    constraints: const BoxConstraints(
-                      minWidth: 32,
-                      minHeight: 44,
-                    ),
-                    padding: EdgeInsets.zero,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Expanded(child: _day(monday.add(Duration(days: i)))),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(
-                  '$calories',
-                  style: const TextStyle(
-                    fontSize: 38,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                    '/ ${MaterialLocalizations.of(context).formatDecimal(calorieGoal)} kcal',
-                    style: _muted,
-                  ),
-                ),
-                Text(
-                  '${MaterialLocalizations.of(context).formatDecimal(remaining)} 남음',
-                  style: const TextStyle(
-                    color: AppTheme.accent,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            LinearProgressIndicator(
-              value: (calories / calorieGoal).clamp(0.0, 1.0),
-              minHeight: 8,
-              borderRadius: BorderRadius.circular(8),
-              color: _accent,
-              backgroundColor: _line,
-            ),
-            const SizedBox(height: 22),
-            Wrap(
-              spacing: 24,
-              runSpacing: 6,
-              children: [
-                _macro('탄수화물', '${total(2)}g', const Color(0xFFF0A33B)),
-                _macro('단백질', '${total(3)}g', _accent),
-                _macro('지방', '${total(4)}g', const Color(0xFFDF785F)),
-              ],
-            ),
-            if (sample) ...[
-              const SizedBox(height: 12),
-              Material(
-                color: const Color(0xFFEEEDFC),
-                borderRadius: BorderRadius.circular(15),
-                child: InkWell(
-                  onTap: _showAiRecommendation,
-                  borderRadius: BorderRadius.circular(15),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF5146D9),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            '✦ AI',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Expanded(
-                          child: Text(
-                            '저녁은 단백질 위주 600kcal 이하가 좋아요',
-                            style: TextStyle(fontSize: 13),
-                          ),
-                        ),
-                        const Icon(
-                          Icons.chevron_right,
-                          size: 16,
-                          color: Color(0xFF5146D9),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            for (final type in homeMealTypes) _meal(type, meals[type]),
-            const SizedBox(height: 30),
-            const Text(
-              '체중',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-              decoration: BoxDecoration(
-                color: AppTheme.background,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Column(
-                children: [
-                  Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      onTap: _recordWeight,
-                      child: Row(
-                        children: [
-                          const Expanded(child: Text('오늘 체중')),
-                          Text(
-                            weight == null
-                                ? '기록 없음'
-                                : '${formatMetric(weight)} kg',
-                            style: _bold,
-                          ),
-                          const Icon(
-                            Icons.chevron_right,
-                            color: AppTheme.muted,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const Divider(height: 24, color: _line),
+                  const SizedBox(height: 20),
                   Row(
                     children: [
-                      const Expanded(child: Text('BMI')),
-                      Text(bmi?.toStringAsFixed(1) ?? '—', style: _muted),
+                      Expanded(
+                        child: Text(
+                          '${_date.year}년 ${_date.month}월',
+                          style: _bold,
+                        ),
+                      ),
+                      for (final offset in [-7, 7])
+                        IconButton(
+                          tooltip: offset < 0 ? '이전 주' : '다음 주',
+                          onPressed: () => setState(
+                            () => _date = _date.add(Duration(days: offset)),
+                          ),
+                          icon: Icon(
+                            offset < 0
+                                ? Icons.chevron_left
+                                : Icons.chevron_right,
+                          ),
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 44,
+                          ),
+                          padding: EdgeInsets.zero,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      for (var i = 0; i < 7; i++)
+                        Expanded(child: _day(monday.add(Duration(days: i)))),
                     ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 14),
+            Expanded(
+              child: ListView(
+                key: const PageStorageKey('records'),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        '$calories',
+                        style: const TextStyle(
+                          fontSize: 38,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          '/ ${MaterialLocalizations.of(context).formatDecimal(calorieGoal)} kcal',
+                          style: _muted,
+                        ),
+                      ),
+                      Text(
+                        '${MaterialLocalizations.of(context).formatDecimal(remaining)} 남음',
+                        style: const TextStyle(
+                          color: AppTheme.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(
+                    value: (calories / calorieGoal).clamp(0.0, 1.0),
+                    minHeight: 8,
+                    borderRadius: BorderRadius.circular(8),
+                    color: _accent,
+                    backgroundColor: _line,
+                  ),
+                  const SizedBox(height: 22),
+                  Wrap(
+                    spacing: 24,
+                    runSpacing: 6,
+                    children: [
+                      _macro('탄수화물', '${total(2)}g', const Color(0xFFF0A33B)),
+                      _macro('단백질', '${total(3)}g', _accent),
+                      _macro('지방', '${total(4)}g', const Color(0xFFDF785F)),
+                    ],
+                  ),
+                  if (sample) ...[
+                    const SizedBox(height: 12),
+                    Material(
+                      color: const Color(0xFFEEEDFC),
+                      borderRadius: BorderRadius.circular(15),
+                      child: InkWell(
+                        onTap: _showAiRecommendation,
+                        borderRadius: BorderRadius.circular(15),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF5146D9),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  '✦ AI',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  signedIn
+                                      ? '오늘 남은 영양소로 식단 추천 받기'
+                                      : '저녁은 단백질 위주 600kcal 이하가 좋아요',
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right,
+                                size: 16,
+                                color: Color(0xFF5146D9),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  for (final type in homeMealTypes) _meal(type, meals[type]),
+                  const SizedBox(height: 30),
+                  const Text(
+                    '체중',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 15,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.background,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Column(
+                      children: [
+                        Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(
+                            onTap: _recordWeight,
+                            child: Row(
+                              children: [
+                                const Expanded(child: Text('오늘 체중')),
+                                Text(
+                                  weight == null
+                                      ? '기록 없음'
+                                      : '${formatMetric(weight)} kg',
+                                  style: _bold,
+                                ),
+                                const Icon(
+                                  Icons.chevron_right,
+                                  color: AppTheme.muted,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const Divider(height: 24, color: _line),
+                        Row(
+                          children: [
+                            const Expanded(child: Text('BMI')),
+                            Text(bmi?.toStringAsFixed(1) ?? '—', style: _muted),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -598,6 +702,7 @@ class _RecordsTabState extends State<RecordsTab> {
   Widget _day(DateTime day) {
     final selected = day == _date;
     final recorded = _hasRecord(day);
+    final future = day.isAfter(widget.today);
     return InkWell(
       onTap: () => setState(() => _date = day),
       borderRadius: BorderRadius.circular(22),
@@ -623,7 +728,10 @@ class _RecordsTabState extends State<RecordsTab> {
                     ? Colors.white
                     : recorded
                     ? AppTheme.primary
-                    : const Color(0xFF9AAAA4),
+                    // 기록 없는 지난 날은 회색, 아직 안 온 날은 더 옅게(둘을 구분)
+                    : future
+                    ? const Color(0xFFCAD6D2)
+                    : const Color(0xFF7D8C86),
               ),
             ),
           ),
@@ -655,9 +763,9 @@ class _RecordsTabState extends State<RecordsTab> {
     );
     if (!mounted || result == null) return;
     if (result.deleted) {
-      widget.onMealDeleted(date, meal.type);
+      await _save(widget.onMealDeleted(date, meal.type));
     } else {
-      widget.onMealSaved(date, result.meal);
+      await _save(widget.onMealSaved(date, result.meal));
     }
   }
 

@@ -1,3 +1,4 @@
+import 'package:capstone/core/api/record_api.dart' show todayKst;
 import 'package:capstone/core/state/moderation.dart';
 import 'package:capstone/core/state/my_posts.dart';
 import 'package:capstone/core/state/user_data.dart';
@@ -22,6 +23,25 @@ Future<void> _pump(WidgetTester tester, Widget tab) async {
 
 void main() {
   setUp(resetUserData);
+
+  testWidgets('compose fills the caption from today\'s meal record', (
+    tester,
+  ) async {
+    recordedMeals[todayKst()] = {
+      '점심': (type: '점심', values: ['김치찌개', '244', '12', '15', '15']),
+    };
+    await _pump(tester, const SocialComposeScreen());
+    await tester.tap(find.text('오늘 점심 기록 불러오기'));
+    await tester.pump();
+    expect(find.text('김치찌개 · 244kcal'), findsOneWidget);
+  });
+
+  testWidgets('social shows feed and crew as visible tabs', (tester) async {
+    await _pump(tester, const SocialTab(initialView: SocialView.feed));
+    await tester.tap(find.text('크루'));
+    await tester.pumpAndSettle();
+    expect(find.text('크루 탐색'), findsOneWidget);
+  });
 
   testWidgets('post can be uploaded from the feed without a crew', (
     tester,
