@@ -1,5 +1,8 @@
 import {
   BadGatewayException,
+  BadRequestException,
+  HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -10,11 +13,14 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Meal } from '../meals/entities/meal.entity';
 import { todayKst } from '../streak/streak';
+import { ChatDto } from './dto/chat.dto';
 import { TipQueryDto } from './dto/tip-query.dto';
 import { Nutrients, pickTip, Tip } from './tip';
 
 const MODEL = 'gemini-3.1-flash-lite';
 const URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+
+export const CHAT_DAILY_LIMIT = 20; // 한 사람당 하루 질문 수(무료 사용량 보호, 제안값)
 
 // 실패 사유를 로그로 남긴다. Gemini 오류 본문에는 요청한 키·내용이 들어 있지 않다.
 async function failure(res: Response) {
@@ -29,6 +35,9 @@ export class AiService {
   // shortcut: 서버 메모리에만 둬서 재시작하면 사라진다. 사용자가 많아지면 DB나 Redis로
   private cache = new Map<string, string>();
   private cacheDate = '';
+  // 오늘 사용자별 채팅 질문 수. shortcut: 서버 메모리라 재시작하면 0부터. 정확해야 하면 DB에 센다
+  private chatCount = new Map<number, number>();
+  private chatDate = '';
 
   constructor(
     @InjectRepository(Meal) private meals: Repository<Meal>,
@@ -103,6 +112,74 @@ export class AiService {
     } catch (e) {
       this.logger.warn(`AI 한마디 실패: ${(e as Error).message}`); // 키는 로그에 남기지 않는다
       return null;
+    }
+  }
+
+  /** 식단 채팅: 오늘 기록과 목표를 알려 주고 최근 대화를 이어서 답을 받는다. */
+  async chat(userId: number, dto: ChatDto) {
+    if (dto.messages.at(-1)!.role !== 'user') throw new BadRequestException('질문을 입력해 주세요.');
+    const today = todayKst();
+    if (this.chatDate !== today) {
+      this.chatCount.clear();
+      this.chatDate = today;
+    }
+    const used = this.chatCount.get(userId) ?? 0;
+    if (used >= CHAT_DAILY_LIMIT) {
+      throw new HttpException(
+        `오늘 질문은 ${CHAT_DAILY_LIMIT}번까지예요. 내일 다시 물어봐 주세요.`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const unavailable = new ServiceUnavailableException('지금은 답할 수 없어요. 잠시 후 다시 물어봐 주세요.');
+    const key = this.config.get<string>('GEMINI_API_KEY');
+    if (!key) throw unavailable;
+
+    const rows = await this.meals.findBy({ userId, recordedDate: today });
+    const sum = (k: 'calories' | 'carbs' | 'protein' | 'fat') =>
+      Math.round(rows.reduce((t, m) => t + m[k], 0));
+    const g = dto.goal;
+    const system = [
+      '너는 다이어트 식단 앱 Antifreeze의 AI 코치야. 사용자의 오늘 기록을 보고 식단 질문에 답해.',
+      `오늘 날짜: ${today}`,
+      `하루 목표: ${g.calories}kcal, 탄수화물 ${g.carbs}g, 단백질 ${g.protein}g, 지방 ${g.fat}g`,
+      rows.length
+        ? `오늘 먹은 것: ${rows.map((m) => `${m.mealType} ${m.foodName}(${Math.round(m.calories)}kcal)`).join(', ')}`
+        : '오늘 먹은 것: 아직 기록 없음',
+      `오늘 합계: ${sum('calories')}kcal, 탄수화물 ${sum('carbs')}g, 단백질 ${sum('protein')}g, 지방 ${sum('fat')}g`,
+      '규칙:',
+      '- 한국어 존댓말로, 3~5문장 안에 짧게 답해. 마크다운 기호와 이모지는 쓰지 마.',
+      '- 식단·영양·가벼운 운동 이야기만 해. 관련 없는 질문은 정중히 식단 이야기로 돌려.',
+      '- 질병 진단, 약, 치료는 말하지 말고 전문가와 상담하라고 해.',
+      '- 하루 1200kcal 미만, 끼니 거르기, 단식 같은 극단적인 방법은 권하지 마.',
+    ].join('\n');
+
+    try {
+      const res = await fetch(URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: dto.messages.map((m) => ({ role: m.role, parts: [{ text: m.text }] })),
+          generationConfig: { thinkingConfig: { thinkingLevel: 'low' }, maxOutputTokens: 600 },
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) throw new Error(await failure(res));
+      const data = (await res.json()) as {
+        candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+      };
+      const reply = (data.candidates?.[0]?.content?.parts ?? [])
+        .filter((p) => !p.thought)
+        .map((p) => p.text ?? '')
+        .join('')
+        .trim();
+      if (!reply) throw new Error('빈 응답');
+      // 답을 받은 질문만 센다(실패한 질문으로 횟수를 잃지 않게)
+      this.chatCount.set(userId, used + 1);
+      return { reply, remaining: CHAT_DAILY_LIMIT - used - 1 };
+    } catch (e) {
+      this.logger.warn(`AI 채팅 실패: ${(e as Error).message}`);
+      throw unavailable;
     }
   }
 
