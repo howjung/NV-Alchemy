@@ -1,6 +1,7 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import { ResetConfirmDto, ResetRequestDto } from './dto/password-reset.dto';
 import { SignupDto } from './dto/signup.dto';
 import { Public } from './public.decorator';
 
@@ -17,5 +18,16 @@ export class AuthController {
   @Post('login')
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto);
+  }
+
+  // 비밀번호 찾기: 코드 받기 → 코드와 새 비밀번호로 바꾸기
+  @Post('password-reset')
+  requestReset(@Body() dto: ResetRequestDto) {
+    return this.auth.requestReset(dto.email);
+  }
+
+  @Post('password-reset/confirm')
+  confirmReset(@Body() dto: ResetConfirmDto) {
+    return this.auth.confirmReset(dto);
   }
 }

@@ -44,6 +44,11 @@ export class UpdateProfileDto {
   @Min(1)
   dailyCalorieGoal?: number;
 
+  // 가입할 때 받는 휴대폰 번호. 앱이 010-1234-5678 형식으로 맞춰 보낸다
+  @IsOptional()
+  @Matches(/^01[016789]-\d{3,4}-\d{4}$/, { message: '휴대폰 번호를 확인해 주세요.' })
+  phone?: string;
+
   @IsOptional()
   @IsBoolean()
   alertMeal?: boolean;

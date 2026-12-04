@@ -28,6 +28,9 @@ export class User {
   gender: string | null; // '남' | '여'
 
   @Column({ type: 'varchar', nullable: true })
+  phone: string | null; // '010-1234-5678' (가입할 때 받는다. 기존 회원은 null)
+
+  @Column({ type: 'varchar', nullable: true })
   birthDate: string | null; // 'YYYY-MM-DD'
 
   @Column({ type: 'float', nullable: true })
@@ -54,6 +57,16 @@ export class User {
 
   @Column({ default: true })
   alertCrew: boolean; // 크루 활동(가입·인증·반응)
+
+  // 비밀번호 찾기: 메일로 보낸 6자리 코드의 해시와 만료 시각, 틀린 횟수. 평소 조회에는 섞지 않는다
+  @Column({ type: 'varchar', nullable: true, select: false })
+  resetCodeHash: string | null;
+
+  @Column({ type: 'timestamp', nullable: true, select: false })
+  resetExpiresAt: Date | null;
+
+  @Column({ default: 0, select: false })
+  resetTries: number;
 
   @CreateDateColumn()
   createdAt: Date;
