@@ -149,7 +149,10 @@ class _SocialTabState extends State<SocialTab> {
   String get _streakLabel {
     if (!signedIn) return '크루와 함께 연속 5일';
     if (_serverMembers.length < 2) return '크루원이 2명 이상이면 연속 인증이 시작돼요';
-    return '크루와 함께 연속 ${_serverMine?.streak ?? 0}일';
+    final days = _serverMine?.streak ?? 0;
+    // 0일은 어색해서 시작 방법을 알려 준다
+    if (days == 0) return '오늘 모두 인증하면 크루 연속 1일이 시작돼요';
+    return '크루와 함께 연속 $days일';
   }
 
   bool _certified(int i) => signedIn

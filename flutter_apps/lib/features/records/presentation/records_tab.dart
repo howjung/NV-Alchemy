@@ -106,7 +106,7 @@ class _RecordsTabState extends State<RecordsTab> {
       ('단백질', gap('단백질', goal.protein, eaten(3), '더 필요')),
       ('탄수화물', gap('탄수화물', goal.carbs, eaten(2), '남음')),
       ('지방', gap('지방', goal.fat, eaten(4), '남음')),
-      ('선호 식단', userProfile['food'] ?? '밀키트 위주'),
+      ('선호 식단', userProfile['food'] ?? '혼합'),
     ];
   }
 

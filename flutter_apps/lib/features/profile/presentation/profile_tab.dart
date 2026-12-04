@@ -436,7 +436,8 @@ class _ProfileTabState extends State<ProfileTab> {
                     trend.bottom,
                   ])
                     Text(
-                      v.toStringAsFixed(1),
+                      // 100.0처럼 소수점이 0이면 떼고 보여 준다
+                      numText(double.parse(v.toStringAsFixed(1))),
                       style: _small.copyWith(fontSize: 11),
                     ),
                 ],

@@ -35,7 +35,12 @@ Future<void> _open(WidgetTester tester, String row) async {
 
 void main() {
   // 배송지·카드·구독은 앱 전체가 공유하므로 테스트마다 처음 상태로 돌린다.
-  setUp(resetUserData);
+  // 배송지·카드는 처음에 비어 있어서, 이 화면 테스트에서는 하나씩 넣고 시작한다
+  setUp(() {
+    resetUserData();
+    userAddresses.add(['집', '홍길동', '010-1234-5678', '서울특별시 강남구 테헤란로 123', '101동 1001호']);
+    userCards.add('신한카드 ···· 1234');
+  });
 
   testWidgets('logout asks first and cancel keeps the screen', (tester) async {
     await _pump(tester);

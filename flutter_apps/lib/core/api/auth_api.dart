@@ -170,6 +170,17 @@ Future<void> signUp(
       'phone': ?phone,
     }),
   );
+  // 기본 배송지는 학교(제안값). 받는 분·연락처는 가입한 사람 정보로 채운다
+  if (userAddresses.isEmpty) {
+    userAddresses.add([
+      '학교',
+      nickname,
+      phone ?? '',
+      '경기도 성남시 중원구 광명로 377',
+      '신구대학교',
+    ]);
+    await saveUserData();
+  }
 }
 
 /// 앱을 다시 켜거나 웹을 새로고침했을 때 저장된 토큰으로 로그인 상태를 되살린다.

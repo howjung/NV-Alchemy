@@ -51,6 +51,10 @@ void main() {
       expect(await token(), 't');
       expect(userProfile['gender'], '여성');
       expect(userProfile['email'], 'a@b.com');
+      // 기본 배송지는 학교, 받는 분은 가입한 닉네임
+      expect(userAddresses, [
+        ['학교', '테스터', '', '경기도 성남시 중원구 광명로 377', '신구대학교'],
+      ]);
     },
   );
 

@@ -23,7 +23,7 @@ void main() {
       await loadUserData();
 
       expect(userProfile['name'], '김철수');
-      expect(userAddresses.length, 2);
+      expect(userAddresses.length, 1);
       expect(userCards.last, '국민카드 ···· 4321');
       expect(userAlerts, [true, false, true]);
       expect(hasSubscription, isTrue);
@@ -35,5 +35,15 @@ void main() {
     userProfile['name'] = '바뀐 이름';
     await loadUserData();
     expect(userProfile['name'], '홍길동');
+  });
+
+  test('old sample address and card saved on the device are dropped', () async {
+    userAddresses.add(['집', '홍길동', '010-1234-5678', '서울특별시 강남구 테헤란로 123', '101동 1001호']);
+    userCards.add('신한카드 ···· 1234');
+    await saveUserData();
+    resetUserData();
+    await loadUserData();
+    expect(userAddresses, isEmpty);
+    expect(userCards, isEmpty);
   });
 }

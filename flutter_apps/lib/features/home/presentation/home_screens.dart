@@ -253,6 +253,9 @@ class _MainShellState extends State<MainShell> {
     if (dates.isEmpty) return;
     final latest = dates.reduce((a, b) => a.isAfter(b) ? a : b);
     userProfile['weight'] = numText(_weights[latest]!);
+    // 시작 체중은 가장 오래된 기록(다른 기기에서 로그인해도 예시값이 남지 않게)
+    final first = dates.reduce((a, b) => a.isBefore(b) ? a : b);
+    userProfile['startWeight'] = numText(_weights[first]!);
   }
 
   Future<String?> _saveWeight(DateTime date, double weight) async =>

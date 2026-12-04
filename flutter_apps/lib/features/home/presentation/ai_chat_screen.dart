@@ -86,6 +86,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            // 알림·포인트 내역 같은 상세 화면과 같은 머리 위치·크기
+            SizedBox(
+              height: (70.0 - MediaQuery.paddingOf(context).top).clamp(
+                0.0,
+                70.0,
+              ),
+            ),
             Row(
               children: [
                 IconButton(
@@ -98,8 +105,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
                     'AI 식단 코치',
                     style: TextStyle(
                       color: AppTheme.primary,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
