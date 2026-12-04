@@ -375,11 +375,11 @@ Future<void> refreshPoints() async {
   );
 }
 
-/// 포인트 칩 글자. 로그인 전은 Figma 예시값.
+/// 포인트 칩 글자. 로그인 전은 Figma 예시값. 아직 못 받았으면(불러오는 중·실패) '···P'
 String pointsLabel(Points? points) => !signedIn
     ? '2,500P'
     : points == null
-    ? '-P'
+    ? '···P'
     : '${thousands(points.balance)}P';
 
 String thousands(int v) =>

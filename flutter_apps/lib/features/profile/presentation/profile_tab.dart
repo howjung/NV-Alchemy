@@ -1044,7 +1044,7 @@ class _ProfileTabState extends State<ProfileTab> {
                 'kcal',
                 average == null
                     ? '최근 7일 식단 기록이 없어요'
-                    : '기록한 ${days.length}일 기준 · 목표 대비\n${_thousands(average - kcal)}',
+                    : '기록한 ${days.length}일 기준\n${average == kcal ? '목표와 같아요' : '목표보다 ${_thousands((average - kcal).abs())} ${average < kcal ? '적어요' : '많아요'}'}',
               ),
             ),
           ],

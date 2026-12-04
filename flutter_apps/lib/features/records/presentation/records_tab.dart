@@ -702,6 +702,7 @@ class _RecordsTabState extends State<RecordsTab> {
   Widget _day(DateTime day) {
     final selected = day == _date;
     final recorded = _hasRecord(day);
+    final future = day.isAfter(widget.today);
     return InkWell(
       onTap: () => setState(() => _date = day),
       borderRadius: BorderRadius.circular(22),
@@ -727,7 +728,10 @@ class _RecordsTabState extends State<RecordsTab> {
                     ? Colors.white
                     : recorded
                     ? AppTheme.primary
-                    : const Color(0xFF9AAAA4),
+                    // 기록 없는 지난 날은 회색, 아직 안 온 날은 더 옅게(둘을 구분)
+                    : future
+                    ? const Color(0xFFCAD6D2)
+                    : const Color(0xFF7D8C86),
               ),
             ),
           ),

@@ -137,7 +137,7 @@ class _MainShellState extends State<MainShell> {
 
   AiTip? _tip;
 
-  /// 포인트는 없어도 화면을 쓸 수 있어서, 실패하면 칩에 '-P'를 둔다.
+  /// 포인트는 없어도 화면을 쓸 수 있어서, 실패하면 칩에 '···P'를 둔다.
   Future<void> _refreshPoints() async {
     try {
       await refreshPoints();
@@ -764,86 +764,91 @@ class _HomeHeroState extends State<_HomeHero> {
             ),
           ),
         ),
-        Positioned(
-          left: 52,
-          right: 52,
-          bottom: 15,
-          // 로그인하면 말풍선을 눌러 AI 식단 코치와 대화한다
-          child: Semantics(
-            button: !widget.sample,
-            label: widget.sample ? null : 'AI 식단 코치와 대화하기',
-            child: GestureDetector(
-              onTap: widget.sample
-                  ? null
-                  : () => Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            AiChatScreen(mascot: widget.look.mascot),
-                      ),
-                    ),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(
-                    color: const Color(0xFF5A4BFF),
-                    width: 1.4,
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // PRD 6: AI 응답이 없으면(불러오는 중·실패) AI 부분을 숨긴다.
-                    // 로그인 전 예시 화면은 Figma 문구를 그대로 쓴다.
-                    if (widget.sample || widget.tip != null) ...[
-                      _AiBadge(chat: !widget.sample),
-                      const SizedBox(height: 3),
-                      Text(
-                        widget.tip?.title ?? '단백질이 53g 부족해요',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppTheme.primary,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
+        // 불러오는 중이라 AI 문구도 상태 문구도 없으면 빈 말풍선을 띄우지 않는다
+        if (widget.sample ||
+            widget.tip != null ||
+            widget.look.title.isNotEmpty ||
+            widget.look.subtitle.isNotEmpty)
+          Positioned(
+            left: 52,
+            right: 52,
+            bottom: 15,
+            // 로그인하면 말풍선을 눌러 AI 식단 코치와 대화한다
+            child: Semantics(
+              button: !widget.sample,
+              label: widget.sample ? null : 'AI 식단 코치와 대화하기',
+              child: GestureDetector(
+                onTap: widget.sample
+                    ? null
+                    : () => Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              AiChatScreen(mascot: widget.look.mascot),
                         ),
                       ),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(
+                      color: const Color(0xFF5A4BFF),
+                      width: 1.4,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // PRD 6: AI 응답이 없으면(불러오는 중·실패) AI 부분을 숨긴다.
+                      // 로그인 전 예시 화면은 Figma 문구를 그대로 쓴다.
+                      if (widget.sample || widget.tip != null) ...[
+                        _AiBadge(chat: !widget.sample),
+                        const SizedBox(height: 3),
+                        Text(
+                          widget.tip?.title ?? '단백질이 53g 부족해요',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppTheme.primary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          widget.tip?.body ?? '저녁에 계란이나 두부를 더해 보세요',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppTheme.muted,
+                            fontSize: 11,
+                            height: 1.2,
+                          ),
+                        ),
+                        const Divider(height: 8),
+                      ],
+                      // 아래 줄은 연속 기록 상태(Figma Hero 상태 문구)를 보여 준다.
                       Text(
-                        widget.tip?.body ?? '저녁에 계란이나 두부를 더해 보세요',
+                        widget.sample
+                            ? '오늘도 기록하면 7일이에요 · 금빛 테두리까지 1일'
+                            : [
+                                widget.look.title,
+                                widget.look.subtitle,
+                              ].where((t) => t.isNotEmpty).join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: AppTheme.muted,
-                          fontSize: 11,
+                          color: Color(0xFF7D8C86),
+                          fontSize: 9.5,
                           height: 1.2,
                         ),
                       ),
-                      const Divider(height: 8),
                     ],
-                    // 아래 줄은 연속 기록 상태(Figma Hero 상태 문구)를 보여 준다.
-                    Text(
-                      widget.sample
-                          ? '오늘도 기록하면 7일이에요 · 금빛 테두리까지 1일'
-                          : [
-                              widget.look.title,
-                              widget.look.subtitle,
-                            ].where((t) => t.isNotEmpty).join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF7D8C86),
-                        fontSize: 9.5,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
       ],
     ),
   );
