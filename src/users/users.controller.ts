@@ -35,9 +35,9 @@ export class UsersController {
     return this.users.remove(userId);
   }
 
-  // 프로필 사진. multipart의 image 칸, 10MB를 넘으면 multer가 413으로 거절
+  // 프로필 사진. multipart의 image 칸, 50MB를 넘으면 multer가 413으로 거절(우리 팀만 쓰므로 원본도 받는다)
   @Put('photo')
-  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 50 * 1024 * 1024 } }))
   setPhoto(@UserId() userId: number, @UploadedFile() image?: { buffer: Buffer }) {
     if (!image) throw new BadRequestException('사진을 올려 주세요.');
     if (!imageMime(image.buffer)) throw new BadRequestException('JPG 또는 PNG 사진만 올릴 수 있어요.');

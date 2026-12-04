@@ -37,9 +37,9 @@ export class PostsController {
     return this.posts.update(userId, id, dto);
   }
 
-  // 사진 올리기(내 글만). multipart의 image 칸, 10MB를 넘으면 multer가 413으로 거절
+  // 사진 올리기(내 글만). multipart의 image 칸, 50MB를 넘으면 multer가 413으로 거절(우리 팀만 쓰므로 원본도 받는다)
   @Put(':id/photo')
-  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 50 * 1024 * 1024 } }))
   setPhoto(
     @UserId() userId: number,
     @Param('id', ParseIntPipe) id: number,
