@@ -1253,6 +1253,10 @@ void main() {
       await tester.tap(find.text('삭제'));
       await tester.pumpAndSettle();
     }
+    // 삭제는 확인 창에서 한 번 더 누른다
+    expect(find.text('이 식단을 삭제할까요?'), findsOneWidget);
+    await tester.tap(find.text('삭제하기'));
+    await tester.pumpAndSettle();
     expect(server.calls.where((c) => c.startsWith('DELETE')), [
       'DELETE /meals/2',
       'DELETE /meals/1',

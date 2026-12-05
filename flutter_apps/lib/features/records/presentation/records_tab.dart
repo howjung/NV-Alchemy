@@ -800,6 +800,14 @@ class _RecordsTabState extends State<RecordsTab> {
     );
     if (!mounted || result == null) return;
     if (result.deleted) {
+      // [보강·하우정] 다른 삭제(게시물·댓글·크루)처럼 한 번 묻는다
+      final ok = await showConfirmPopup(
+        context,
+        title: '이 식단을 삭제할까요?',
+        message: '삭제하면 되돌릴 수 없어요.',
+        confirmLabel: '삭제하기',
+      );
+      if (!ok || !mounted) return;
       await _save(widget.onMealDeleted(date, meal.type));
     } else {
       await _save(widget.onMealSaved(date, result.meal));
