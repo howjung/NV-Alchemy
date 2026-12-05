@@ -751,7 +751,8 @@ class _ProfileTabState extends State<ProfileTab> {
           _menu([
             for (final name in blockedUsers.value)
               ListTile(
-                leading: _avatar(18),
+                // [보강·하우정] 내 아바타(_avatar)가 아니라 차단한 사람의 첫 글자
+                leading: UserAvatar(label: initialOf(name), radius: 18),
                 title: Text(name, style: const TextStyle(color: _green)),
                 trailing: TextButton(
                   onPressed: () {
