@@ -285,6 +285,12 @@ void main() {
     expect(find.text('앱에서 구매'), findsOneWidget);
     expect(find.text('정기 구독 (데모)'), findsOneWidget);
     expect(find.text('홈페이지에서 보기'), findsOneWidget);
+    // 시트의 [장바구니 담기]는 시트를 닫고 담는다
+    await tester.tap(find.widgetWithText(OutlinedButton, '장바구니 담기').last);
+    await tester.pumpAndSettle();
+    expect(find.text('앱에서 구매'), findsNothing);
+    expect(find.text('장바구니 1개\n62,560원'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5)); // 토스트가 사라지게
   });
 
   testWidgets('장바구니 아이콘과 [앱에서 구매]는 탭바 없는 전체 화면으로 연다', (tester) async {

@@ -679,6 +679,7 @@ class _ShopTabState extends State<ShopTab> {
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
+    showDragHandle: true,
     backgroundColor: Colors.white,
     constraints: const BoxConstraints(maxWidth: 402),
     shape: const RoundedRectangleBorder(
@@ -692,7 +693,7 @@ class _ShopTabState extends State<ShopTab> {
 
       return SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -716,6 +717,17 @@ class _ShopTabState extends State<ShopTab> {
                     ShopCheckoutScreen(lines: [(product: p, quantity: 1)]),
                   ),
                   child: const Text('앱에서 구매'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () {
+                    Navigator.pop(sheet);
+                    _addToCart(p);
+                  },
+                  child: const Text('장바구니 담기'),
                 ),
               ),
               const SizedBox(height: 8),
