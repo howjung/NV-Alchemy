@@ -804,7 +804,9 @@ class _ProfileTabState extends State<ProfileTab> {
     final remaining = numText(double.parse(gap.remaining.toStringAsFixed(1)));
     // 시연 기준일(홈과 같은 10월 21일)에서 주 0.5kg 속도로 계산한다.
     final weeks = (gap.remaining / .5).ceil();
-    final reach = DateTime(2026, 10, 21).add(Duration(days: weeks * 7));
+    // [보강·하우정] 로그인하면 오늘 기준(예전엔 Figma 날짜 10/21 고정이라 날짜가 과거로 나옴)
+    final from = signedIn ? todayKst() : DateTime(2026, 10, 21);
+    final reach = from.add(Duration(days: weeks * 7));
     final macros = macroGoals;
     final energy = [macros.carbs * 4, macros.protein * 4, macros.fat * 9];
     final total = energy.fold(0, (a, b) => a + b);
