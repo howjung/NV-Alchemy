@@ -38,9 +38,31 @@ class _SplashScreenState extends State<SplashScreen> {
     final restored = await restoreSession().catchError((_) => false);
     await wait.future;
     if (!mounted) return;
-    Navigator.pushReplacementNamed(
+    // [보강·하우정] 다이나믹 스플래시: 화면을 서서히 바꾸고, 로그인으로 갈 땐 마스코트가 로그인 로고 자리로 날아간다(Hero)
+    final target = restored ? AppRoutes.home : AppRoutes.login;
+    Navigator.pushReplacement(
       context,
-      restored ? AppRoutes.home : AppRoutes.login,
+      PageRouteBuilder<void>(
+        settings: RouteSettings(name: target),
+        transitionDuration: const Duration(milliseconds: 700),
+        pageBuilder: (context, _, _) => AppRoutes.routes[target]!(context),
+        transitionsBuilder: (_, animation, _, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween(
+                begin: const Offset(0, .06),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -60,29 +82,38 @@ class _SplashScreenState extends State<SplashScreen> {
         child: AnimatedOpacity(
           opacity: _visible ? 1 : 0,
           duration: const Duration(milliseconds: 220),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SvgPicture.asset(
-                'assets/images/splash_mascot.svg',
-                width: 120,
-                height: 138,
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'Antifreeze',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 36,
-                  fontWeight: FontWeight.w700,
+          // [보강·하우정] 마스코트가 살짝 튕기며 커지게
+          child: AnimatedScale(
+            scale: _visible ? 1 : .6,
+            duration: const Duration(milliseconds: 700),
+            curve: Curves.easeOutBack,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Hero(
+                  tag: 'antifreeze-mascot',
+                  child: SvgPicture.asset(
+                    'assets/images/splash_mascot.svg',
+                    width: 120,
+                    height: 138,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                '내 몸에 맞춘 AI식단, 크루와 함께 꾸준하게',
-                style: TextStyle(color: Color(0xFFE4F2F4), fontSize: 14),
-              ),
-            ],
+                const SizedBox(height: 20),
+                const Text(
+                  'Antifreeze',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 36,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '내 몸에 맞춘 AI식단, 크루와 함께 꾸준하게',
+                  style: TextStyle(color: Color(0xFFE4F2F4), fontSize: 14),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -148,7 +179,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const AntifreezeLogo(),
+                    // 스플래시 마스코트가 이 자리로 날아온다
+                    const Hero(
+                      tag: 'antifreeze-mascot',
+                      child: AntifreezeLogo(),
+                    ),
                     const SizedBox(height: 20),
                     const Text(
                       '다시 만나서 반가워요',
@@ -346,8 +381,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       onSelected: (v) =>
                           setState(() => _domain = v.isEmpty ? null : v),
                       items: [
-                        for (final d in _emailDomains)
-                          AppMenuItem(d, '@$d'),
+                        for (final d in _emailDomains) AppMenuItem(d, '@$d'),
                         const AppMenuItem('', '직접 입력'),
                       ],
                       child: Container(
