@@ -79,6 +79,7 @@ function judge(c: Candidate, eaten: Nutrients, goal: Goal) {
   let score = 0;
   let reason = `오늘 식단에 더해 보기 좋은 ${c.type} 상품이에요`;
 
+  // [보강·하우정] 추천 이유의 칼로리 숫자에 쉼표(앱 패널의 1,550과 같게)
   if (c.calories != null) {
     // 영양 정보가 있으면 남은 칼로리 안에 들어오는지 본다
     if (c.calories <= Math.max(left.calories, 0)) {
