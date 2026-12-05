@@ -505,7 +505,7 @@ class _ShopTabState extends State<ShopTab> {
           ),
         ],
       ),
-      // 제목 옆에 두면 좁은 화면에서 단어 중간에 줄이 바뀌어서 아래 줄로 뺐다
+      // [보강·하우정] 제목 옆에 두면 좁은 화면에서 단어 중간에 줄이 바뀌어서 아래 줄로 뺐다
       if (left.isNotEmpty)
         Text('아직 기록 안 한 끼니: ${left.join('·')}', style: _caption),
       Row(
@@ -584,7 +584,7 @@ class _ShopTabState extends State<ShopTab> {
           ],
         ),
       ],
-      // 'AI 추천 상품만 보기' 토글은 'AI 추천순' 정렬(추천 상품이 맨 위)과 겹쳐서 뺐다
+      // [보강·하우정] 'AI 추천 상품만 보기' 토글은 'AI 추천순' 정렬(추천 상품이 맨 위)과 겹쳐서 뺐다
     ]);
   }
 
@@ -638,7 +638,7 @@ class _ShopTabState extends State<ShopTab> {
         ),
       ],
       const SizedBox(height: 12),
-      // 카드는 담기만 두고, 구매·구독·링크는 카드를 누르면 뜨는 상세 시트로 옮겼다(한 화면에 여러 상품이 보이게)
+      // [보강·하우정] 카드는 담기만 두고, 구매·구독·링크는 카드를 누르면 뜨는 상세 시트로 옮겼다(한 화면에 여러 상품이 보이게)
       Row(
         children: [
           Expanded(
@@ -661,7 +661,7 @@ class _ShopTabState extends State<ShopTab> {
     );
   }
 
-  /// 상품 상세 시트: 바로 구매, 데모 구독, 판매처 페이지 열기.
+  /// [보강·하우정] 상품 상세 시트: 바로 구매, 장바구니 담기, 데모 구독, 판매처 페이지 열기.
   Future<void> _detail(ShopProduct p) => showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,

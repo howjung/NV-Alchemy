@@ -353,7 +353,7 @@ class OrderCompleteScreen extends StatelessWidget {
         shopPanel([
           Text(order.orderName, style: shopBold),
           const SizedBox(height: 6),
-          // 상품이 하나면 주문 이름이 곧 상품 이름이라 줄에는 수량만 쓴다
+          // [보강·하우정] 상품이 하나면 주문 이름이 곧 상품 이름이라 줄에는 수량만 쓴다
           for (final item in order.items)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),

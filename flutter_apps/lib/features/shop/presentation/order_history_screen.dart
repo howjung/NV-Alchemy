@@ -223,6 +223,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     const SizedBox(height: 6),
     Text(order.orderName, style: shopBold),
     const SizedBox(height: 4),
+    // [보강·하우정] 상품이 하나면 주문 이름이 곧 상품 이름이라 줄에는 수량만 쓴다
     for (final item in order.items)
       Text(
         '${order.items.length == 1 ? '수량' : '${item.productName} ×'} ${item.quantity} · ${won(item.price * item.quantity)}',
