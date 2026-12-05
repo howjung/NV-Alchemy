@@ -87,7 +87,6 @@ class _ShopTabState extends State<ShopTab> {
   String _query = '';
   String _category = _allCategory;
   String _sort = _sortAi;
-  bool _aiOnly = false;
 
   @override
   void initState() {
@@ -386,7 +385,6 @@ class _ShopTabState extends State<ShopTab> {
     final visible = [
       for (final p in products)
         if ((_category == _allCategory || _category == p.type) &&
-            (!_aiOnly || recs.containsKey(p.id)) &&
             words.every('${p.name} ${p.type} ${p.seller}'.contains))
           p,
     ];
@@ -586,18 +584,7 @@ class _ShopTabState extends State<ShopTab> {
           ],
         ),
       ],
-      const Divider(color: AppTheme.border),
-      Row(
-        children: [
-          const Expanded(child: Text('AI 추천 상품만 보기')),
-          Switch(
-            value: _aiOnly,
-            activeThumbColor: Colors.white,
-            activeTrackColor: _cyan,
-            onChanged: (value) => setState(() => _aiOnly = value),
-          ),
-        ],
-      ),
+      // 'AI 추천 상품만 보기' 토글은 'AI 추천순' 정렬(추천 상품이 맨 위)과 겹쳐서 뺐다
     ]);
   }
 

@@ -154,7 +154,7 @@ void main() {
     expect(find.text('전체 상품'), findsOneWidget);
     expect(find.text('상품 3개'), findsOneWidget);
     expect(find.text('AI 추천순'), findsOneWidget);
-    expect(find.text('AI 추천 상품만 보기'), findsOneWidget);
+    expect(find.text('AI 추천 상품만 보기'), findsNothing); // 정렬과 겹쳐서 뺐다
     // 지어낸 값은 없다
     for (final fake in ['적합도', '최저가', '가격 비교', '할인', '별점']) {
       expect(find.textContaining(fake), findsNothing, reason: fake);
@@ -226,13 +226,6 @@ void main() {
     await tester.tap(find.byTooltip('카테고리 선택'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('전체 상품').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(Switch));
-    await tester.pumpAndSettle();
-    expect(find.text('상품 1개'), findsOneWidget);
-    expect(find.text('닭가슴살 1kg'), findsOneWidget);
-
-    await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('정렬 선택'));
     await tester.pumpAndSettle();

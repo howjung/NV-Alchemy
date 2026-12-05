@@ -353,6 +353,7 @@ class OrderCompleteScreen extends StatelessWidget {
         shopPanel([
           Text(order.orderName, style: shopBold),
           const SizedBox(height: 6),
+          // 상품이 하나면 주문 이름이 곧 상품 이름이라 줄에는 수량만 쓴다
           for (final item in order.items)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
@@ -360,7 +361,7 @@ class OrderCompleteScreen extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${item.productName} × ${item.quantity}',
+                      '${order.items.length == 1 ? '수량' : '${item.productName} ×'} ${item.quantity}',
                       style: const TextStyle(color: shopMuted, fontSize: 13),
                     ),
                   ),

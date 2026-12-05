@@ -303,4 +303,23 @@ void main() {
     expect(find.text('그릭요거트 × 2 · 25,800원'), findsOneWidget);
     expect(find.text('88,360원'), findsOneWidget);
   });
+
+  testWidgets('상품이 하나인 주문은 이름을 한 번만 쓰고 줄에는 수량만', (tester) async {
+    orders = [
+      {
+        'id': 2,
+        'orderName': '닭가슴살 1kg',
+        'amount': 62560,
+        'status': 'PAID',
+        'createdAt': '2026-12-05T01:00:00.000Z',
+        'paidAt': '2026-12-05T01:01:00.000Z',
+        'items': [
+          {'productName': '닭가슴살 1kg', 'price': 62560, 'quantity': 1},
+        ],
+      },
+    ];
+    await pump(tester, const OrderHistoryScreen(key: ValueKey(3)));
+    expect(find.text('닭가슴살 1kg'), findsOneWidget);
+    expect(find.text('수량 1 · 62,560원'), findsOneWidget);
+  });
 }

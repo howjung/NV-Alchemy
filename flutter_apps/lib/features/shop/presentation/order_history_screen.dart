@@ -225,7 +225,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     const SizedBox(height: 4),
     for (final item in order.items)
       Text(
-        '${item.productName} × ${item.quantity} · ${won(item.price * item.quantity)}',
+        '${order.items.length == 1 ? '수량' : '${item.productName} ×'} ${item.quantity} · ${won(item.price * item.quantity)}',
         style: const TextStyle(color: shopMuted, fontSize: 13),
       ),
     const Divider(color: AppTheme.border),
