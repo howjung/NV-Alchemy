@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -17,46 +18,19 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-// [보강·하우정] 다이나믹 스플래시: 물방울 마스코트가 떨어져 "퐁" 튕기고 물결이 퍼진 뒤,
-// 그 물결이 화면 가득 번지며 다음 화면이 열린다. 로그인으로 갈 땐 마스코트가 로고 자리로 날아간다(Hero).
+// [보강·하우정] 다이나믹 스플래시 "아침의 물 한 잔": 맑은 하늘색 배경에 물방울이 톡 떨어져
+// 탱글탱글 두 번 튀어 오르며 마스코트로 깨어나고(기지개 + 반짝임), 화면이 원형으로 번지며 다음 화면이 열린다.
+// 로그인으로 갈 땐 마스코트가 로그인 로고 자리로 날아간다(Hero).
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late final _drop = AnimationController(
+  late final _t = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1500),
-  )..forward();
+    duration: const Duration(milliseconds: 1900),
+  );
 
-  // 0~0.4 낙하, 0.4~0.55 납작, 0.55~0.8 튕겨 복원, 0.42~1 물결
-  late final _fall = CurvedAnimation(
-    parent: _drop,
-    curve: const Interval(0, .4, curve: Curves.easeInQuad),
-  );
-  late final _squash = TweenSequence<double>([
-    TweenSequenceItem(tween: ConstantTween(0), weight: 40),
-    TweenSequenceItem(
-      tween: Tween(
-        begin: 0.0,
-        end: 1.0,
-      ).chain(CurveTween(curve: Curves.easeOut)),
-      weight: 15,
-    ),
-    TweenSequenceItem(
-      tween: Tween(
-        begin: 1.0,
-        end: 0.0,
-      ).chain(CurveTween(curve: Curves.elasticOut)),
-      weight: 25,
-    ),
-    TweenSequenceItem(tween: ConstantTween(0), weight: 20),
-  ]).animate(_drop);
-  late final _ripple = CurvedAnimation(
-    parent: _drop,
-    curve: const Interval(.42, 1, curve: Curves.easeOutCubic),
-  );
-  late final _title = CurvedAnimation(
-    parent: _drop,
-    curve: const Interval(.6, .9, curve: Curves.easeOut),
-  );
+  static const _land = .28; // 첫 착지
+  static const _bounce1 = .5; // 두 번째 착지
+  static const _bounce2 = .62; // 세 번째 착지
 
   @override
   void initState() {
@@ -66,8 +40,10 @@ class _SplashScreenState extends State<SplashScreen>
 
   // 로그인을 되살리는 동안 스플래시를 로딩 화면으로 쓴다(새로고침 때 예시 데이터가 보이지 않게).
   Future<void> _start() async {
-    final restored = await restoreSession().catchError((_) => false);
-    await _drop.forward().orCancel.catchError((_) {});
+    final restored = await Future.wait([
+      restoreSession().catchError((_) => false),
+      _t.forward().orCancel.then((_) => true, onError: (_) => true),
+    ]).then((r) => r.first);
     if (!mounted) return;
     final target = restored ? AppRoutes.home : AppRoutes.login;
     Navigator.pushReplacement(
@@ -76,7 +52,7 @@ class _SplashScreenState extends State<SplashScreen>
         settings: RouteSettings(name: target),
         transitionDuration: const Duration(milliseconds: 650),
         pageBuilder: (context, _, _) => AppRoutes.routes[target]!(context),
-        // "퐁": 화면 가운데에서 원이 번지며 다음 화면이 드러난다
+        // 화면 가운데에서 원이 번지며 다음 화면이 드러난다
         transitionsBuilder: (_, animation, _, child) => ClipPath(
           clipper: _CircleReveal(
             CurvedAnimation(
@@ -92,80 +68,142 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
-    _drop.dispose();
+    _t.dispose();
     super.dispose();
+  }
+
+  // 0~1 구간 값
+  static double _seg(double t, double a, double b) =>
+      ((t - a) / (b - a)).clamp(0.0, 1.0);
+
+  // 착지 순간에 짧게 1이 되는 펄스(납작해지는 정도)
+  static double _pulse(double t, double at) =>
+      (1 - (t - at).abs() / .05).clamp(0.0, 1.0);
+
+  // 세로 위치: 낙하 → 큰 튐 → 작은 튐 → 정지
+  double _y(double t, double fall) {
+    if (t < _land) return -fall * (1 - math.pow(t / _land, 2));
+    if (t < _bounce1) {
+      final p = _seg(t, _land, _bounce1);
+      return -70 * 4 * p * (1 - p);
+    }
+    if (t < _bounce2) {
+      final p = _seg(t, _bounce1, _bounce2);
+      return -22 * 4 * p * (1 - p);
+    }
+    return 0;
   }
 
   @override
   Widget build(BuildContext context) => AppScreenFrame(
     figmaName: 'SPLASH',
-    child: ColoredBox(
-      color: AppTheme.primary,
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFF4FCFF), Color(0xFFD7F1F6), Color(0xFFB9E6EE)],
+        ),
+      ),
       child: AnimatedBuilder(
-        animation: _drop,
+        animation: _t,
         builder: (context, _) {
+          final t = _t.value;
           final height = MediaQuery.sizeOf(context).height;
-          final s = _squash.value;
+          // 납작(+)·길쭉(-): 착지 때 납작, 떨어지는 동안 길쭉
+          final squash =
+              _pulse(t, _land) +
+              .6 * _pulse(t, _bounce1) +
+              .3 * _pulse(t, _bounce2) -
+              (t < _land ? .18 * t / _land : 0);
+          // 깨어나기: 첫 착지에서 물방울이 마스코트로 바뀌고, 다 튄 뒤 기지개(좌우로 흔들) + 반짝임
+          final awake = _seg(t, _land, _land + .06);
+          final pop = Curves.elasticOut.transform(_seg(t, _land, .46));
+          final w = _seg(t, .64, .84);
+          final wiggle = math.sin(w * math.pi * 4) * .09 * (1 - w);
+          final title = Curves.easeOut.transform(_seg(t, .7, .95));
           return Stack(
             alignment: Alignment.center,
             children: [
-              // 떨어진 자리에서 퍼지는 물결 두 겹
-              for (final lag in [0.0, .25])
+              // 착지할 때마다 퍼지는 물결
+              for (final (at, size) in [(_land, 1.0), (_bounce1, .6)])
                 Transform.translate(
-                  offset: const Offset(0, 64),
-                  child: Opacity(
-                    opacity:
-                        ((1 - _ripple.value) * (_ripple.value > lag ? .5 : 0))
-                            .clamp(0.0, 1.0),
-                    child: Container(
-                      width: 40 + 320 * (_ripple.value - lag).clamp(0.0, 1.0),
-                      height:
-                          (40 + 320 * (_ripple.value - lag).clamp(0.0, 1.0)) *
-                          .28,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.rectangle,
-                        borderRadius: BorderRadius.circular(400),
-                        border: Border.all(
-                          color: const Color(0xFF8FD3E0),
-                          width: 2,
-                        ),
-                      ),
-                    ),
+                  offset: const Offset(0, 66),
+                  child: _ripple(
+                    Curves.easeOutCubic.transform(_seg(t, at, at + .4)),
+                    size,
                   ),
                 ),
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Transform.translate(
-                    offset: Offset(0, -height * .6 * (1 - _fall.value)),
+                    offset: Offset(0, _y(t, height * .55)),
                     child: Transform(
                       alignment: Alignment.bottomCenter,
                       transform: Matrix4.diagonal3Values(
-                        1 + .25 * s,
-                        1 - .25 * s,
+                        1 + .28 * squash,
+                        1 - .28 * squash,
                         1,
-                      ),
-                      child: Hero(
-                        tag: 'antifreeze-mascot',
-                        child: SvgPicture.asset(
-                          'assets/images/splash_mascot.svg',
-                          width: 120,
-                          height: 138,
+                      )..rotateZ(wiggle),
+                      child: SizedBox(
+                        width: 120,
+                        height: 138,
+                        child: Stack(
+                          alignment: Alignment.bottomCenter,
+                          children: [
+                            // 깨어나기 전: 얼굴 없는 맑은 물방울
+                            Opacity(
+                              opacity: 1 - awake,
+                              child: const CustomPaint(
+                                size: Size(48, 62),
+                                painter: _DropPainter(),
+                              ),
+                            ),
+                            Opacity(
+                              opacity: awake,
+                              child: Transform.scale(
+                                scale: .7 + .3 * pop,
+                                alignment: Alignment.bottomCenter,
+                                child: Hero(
+                                  tag: 'antifreeze-mascot',
+                                  child: SvgPicture.asset(
+                                    'assets/images/splash_mascot.svg',
+                                    width: 120,
+                                    height: 138,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            // 깨어날 때 톡톡 터지는 반짝임
+                            for (final (i, dx, dy) in [
+                              (0, -58.0, 18.0),
+                              (1, 60.0, 4.0),
+                              (2, 44.0, -50.0),
+                            ])
+                              Positioned(
+                                left: 60 + dx - 8,
+                                top: 40 + dy,
+                                child: _sparkle(
+                                  _seg(t, .68 + .05 * i, .82 + .05 * i),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 22),
                   Opacity(
-                    opacity: _title.value,
+                    opacity: title,
                     child: Transform.translate(
-                      offset: Offset(0, 12 * (1 - _title.value)),
+                      offset: Offset(0, 12 * (1 - title)),
                       child: const Column(
                         children: [
                           Text(
                             'Antifreeze',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: AppTheme.primary,
                               fontSize: 36,
                               fontWeight: FontWeight.w700,
                             ),
@@ -174,7 +212,7 @@ class _SplashScreenState extends State<SplashScreen>
                           Text(
                             '내 몸에 맞춘 AI식단, 크루와 함께 꾸준하게',
                             style: TextStyle(
-                              color: Color(0xFFE4F2F4),
+                              color: AppTheme.muted,
                               fontSize: 14,
                             ),
                           ),
@@ -190,6 +228,63 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     ),
   );
+
+  Widget _ripple(double p, double size) {
+    final d = (30 + 300 * p) * size;
+    return Opacity(
+      opacity: p == 0 ? 0 : (1 - p) * .7,
+      child: Container(
+        width: d,
+        height: d * .26,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(400),
+          border: Border.all(color: AppTheme.accent, width: 2),
+        ),
+      ),
+    );
+  }
+
+  Widget _sparkle(double p) => Opacity(
+    opacity: p == 0 ? 0 : (p < .7 ? 1 : (1 - p) / .3),
+    child: Transform.scale(
+      scale: Curves.easeOutBack.transform(p),
+      child: const Text(
+        '✦',
+        style: TextStyle(color: Color(0xFFFFC94D), fontSize: 18),
+      ),
+    ),
+  );
+}
+
+/// 얼굴 없는 물방울(깨어나기 전 모습).
+class _DropPainter extends CustomPainter {
+  const _DropPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final drop = Path()
+      ..moveTo(w / 2, 0)
+      ..cubicTo(w * .62, h * .25, w, h * .46, w, h * .68)
+      ..arcToPoint(Offset(0, h * .68), radius: Radius.circular(w / 2))
+      ..cubicTo(0, h * .46, w * .38, h * .25, w / 2, 0);
+    canvas.drawPath(
+      drop,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFDDF3FF), Color(0xFF7FB8F0)],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawOval(
+      Rect.fromLTWH(w * .58, h * .5, w * .16, h * .14),
+      Paint()..color = Colors.white.withValues(alpha: .8),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DropPainter old) => false;
 }
 
 /// 화면 가운데에서 [fraction]만큼 커진 원 모양으로 자른다(1이면 화면 전체).
