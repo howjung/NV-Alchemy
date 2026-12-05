@@ -17,59 +17,82 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> {
-  Timer? _timer;
-  Timer? _reveal;
-  bool _visible = false;
+// [보강·하우정] 다이나믹 스플래시: 물방울 마스코트가 떨어져 "퐁" 튕기고 물결이 퍼진 뒤,
+// 그 물결이 화면 가득 번지며 다음 화면이 열린다. 로그인으로 갈 땐 마스코트가 로고 자리로 날아간다(Hero).
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final _drop = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  )..forward();
+
+  // 0~0.4 낙하, 0.4~0.55 납작, 0.55~0.8 튕겨 복원, 0.42~1 물결
+  late final _fall = CurvedAnimation(
+    parent: _drop,
+    curve: const Interval(0, .4, curve: Curves.easeInQuad),
+  );
+  late final _squash = TweenSequence<double>([
+    TweenSequenceItem(tween: ConstantTween(0), weight: 40),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 0.0,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeOut)),
+      weight: 15,
+    ),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 1.0,
+        end: 0.0,
+      ).chain(CurveTween(curve: Curves.elasticOut)),
+      weight: 25,
+    ),
+    TweenSequenceItem(tween: ConstantTween(0), weight: 20),
+  ]).animate(_drop);
+  late final _ripple = CurvedAnimation(
+    parent: _drop,
+    curve: const Interval(.42, 1, curve: Curves.easeOutCubic),
+  );
+  late final _title = CurvedAnimation(
+    parent: _drop,
+    curve: const Interval(.6, .9, curve: Curves.easeOut),
+  );
 
   @override
   void initState() {
     super.initState();
-    _reveal = Timer(const Duration(milliseconds: 180), () {
-      if (mounted) setState(() => _visible = true);
-    });
     _start();
   }
 
   // 로그인을 되살리는 동안 스플래시를 로딩 화면으로 쓴다(새로고침 때 예시 데이터가 보이지 않게).
   Future<void> _start() async {
-    final wait = Completer<void>();
-    _timer = Timer(const Duration(milliseconds: 1400), wait.complete);
     final restored = await restoreSession().catchError((_) => false);
-    await wait.future;
+    await _drop.forward().orCancel.catchError((_) {});
     if (!mounted) return;
-    // [보강·하우정] 다이나믹 스플래시: 화면을 서서히 바꾸고, 로그인으로 갈 땐 마스코트가 로그인 로고 자리로 날아간다(Hero)
     final target = restored ? AppRoutes.home : AppRoutes.login;
     Navigator.pushReplacement(
       context,
       PageRouteBuilder<void>(
         settings: RouteSettings(name: target),
-        transitionDuration: const Duration(milliseconds: 700),
+        transitionDuration: const Duration(milliseconds: 650),
         pageBuilder: (context, _, _) => AppRoutes.routes[target]!(context),
-        transitionsBuilder: (_, animation, _, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          );
-          return FadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween(
-                begin: const Offset(0, .06),
-                end: Offset.zero,
-              ).animate(curved),
-              child: child,
-            ),
-          );
-        },
+        // "퐁": 화면 가운데에서 원이 번지며 다음 화면이 드러난다
+        transitionsBuilder: (_, animation, _, child) => ClipPath(
+          clipper: _CircleReveal(
+            CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeInOutCubic,
+            ).value,
+          ),
+          child: child,
+        ),
       ),
     );
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
-    _reveal?.cancel();
+    _drop.dispose();
     super.dispose();
   }
 
@@ -78,47 +101,114 @@ class _SplashScreenState extends State<SplashScreen> {
     figmaName: 'SPLASH',
     child: ColoredBox(
       color: AppTheme.primary,
-      child: Center(
-        child: AnimatedOpacity(
-          opacity: _visible ? 1 : 0,
-          duration: const Duration(milliseconds: 220),
-          // [보강·하우정] 마스코트가 살짝 튕기며 커지게
-          child: AnimatedScale(
-            scale: _visible ? 1 : .6,
-            duration: const Duration(milliseconds: 700),
-            curve: Curves.easeOutBack,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Hero(
-                  tag: 'antifreeze-mascot',
-                  child: SvgPicture.asset(
-                    'assets/images/splash_mascot.svg',
-                    width: 120,
-                    height: 138,
+      child: AnimatedBuilder(
+        animation: _drop,
+        builder: (context, _) {
+          final height = MediaQuery.sizeOf(context).height;
+          final s = _squash.value;
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              // 떨어진 자리에서 퍼지는 물결 두 겹
+              for (final lag in [0.0, .25])
+                Transform.translate(
+                  offset: const Offset(0, 64),
+                  child: Opacity(
+                    opacity:
+                        ((1 - _ripple.value) * (_ripple.value > lag ? .5 : 0))
+                            .clamp(0.0, 1.0),
+                    child: Container(
+                      width: 40 + 320 * (_ripple.value - lag).clamp(0.0, 1.0),
+                      height:
+                          (40 + 320 * (_ripple.value - lag).clamp(0.0, 1.0)) *
+                          .28,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.rectangle,
+                        borderRadius: BorderRadius.circular(400),
+                        border: Border.all(
+                          color: const Color(0xFF8FD3E0),
+                          width: 2,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Antifreeze',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 36,
-                    fontWeight: FontWeight.w700,
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Transform.translate(
+                    offset: Offset(0, -height * .6 * (1 - _fall.value)),
+                    child: Transform(
+                      alignment: Alignment.bottomCenter,
+                      transform: Matrix4.diagonal3Values(
+                        1 + .25 * s,
+                        1 - .25 * s,
+                        1,
+                      ),
+                      child: Hero(
+                        tag: 'antifreeze-mascot',
+                        child: SvgPicture.asset(
+                          'assets/images/splash_mascot.svg',
+                          width: 120,
+                          height: 138,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  '내 몸에 맞춘 AI식단, 크루와 함께 꾸준하게',
-                  style: TextStyle(color: Color(0xFFE4F2F4), fontSize: 14),
-                ),
-              ],
-            ),
-          ),
-        ),
+                  const SizedBox(height: 20),
+                  Opacity(
+                    opacity: _title.value,
+                    child: Transform.translate(
+                      offset: Offset(0, 12 * (1 - _title.value)),
+                      child: const Column(
+                        children: [
+                          Text(
+                            'Antifreeze',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 36,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            '내 몸에 맞춘 AI식단, 크루와 함께 꾸준하게',
+                            style: TextStyle(
+                              color: Color(0xFFE4F2F4),
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     ),
   );
+}
+
+/// 화면 가운데에서 [fraction]만큼 커진 원 모양으로 자른다(1이면 화면 전체).
+class _CircleReveal extends CustomClipper<Path> {
+  const _CircleReveal(this.fraction);
+
+  final double fraction;
+
+  @override
+  Path getClip(Size size) => Path()
+    ..addOval(
+      Rect.fromCircle(
+        center: size.center(Offset.zero),
+        radius: size.longestSide * .75 * fraction,
+      ),
+    );
+
+  @override
+  bool shouldReclip(_CircleReveal old) => old.fraction != fraction;
 }
 
 final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
