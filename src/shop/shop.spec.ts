@@ -1,0 +1,220 @@
+import 'reflect-metadata';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { RecommendationQueryDto } from './dto/recommendation-query.dto';
+import { ExistingProduct, parseCsv, planSeed, readProducts } from './product-csv';
+import {
+  Candidate,
+  candidatesFor,
+  cleanAiPicks,
+  describeCandidate,
+  mergePicks,
+  nutritionClaims,
+  pickByRule,
+  ruleReason,
+} from './recommend';
+
+const HEAD = '﻿이름,종류,가격,판매처,상품URL,칼로리,탄수화물,단백질,지방\n';
+
+describe('상품 CSV 읽기', () => {
+  it('BOM·따옴표·CRLF를 처리한다', () => {
+    expect(parseCsv('﻿a,"b,c","d ""e"""\r\n1,2,3\r\n\r\n')).toEqual([
+      ['a', 'b,c', 'd "e"'],
+      ['1', '2', '3'],
+    ]);
+  });
+
+  it('영양 칸이 비면 null, 가격의 쉼표는 숫자로 읽는다', () => {
+    const { products, warnings } = readProducts(
+      HEAD + '"닭가슴살 1kg",식재료,"12,900",쿠팡,https://www.coupang.com/vp/products/1,,,,\n',
+    );
+    expect(warnings).toEqual([]);
+    expect(products[0]).toMatchObject({ name: '닭가슴살 1kg', price: 12900, calories: null, protein: null });
+  });
+
+  it('https가 아닌 URL과 같은 파일 안 중복 URL은 경고하고 건너뛴다', () => {
+    const { products, warnings, keepUrls } = readProducts(
+      HEAD +
+        'A,간식,1000,컬리,http://www.kurly.com/goods/1,,,,\n' +
+        'B,간식,1000,컬리,javascript:alert(1),,,,\n' +
+        'C,간식,1000,컬리,https://www.kurly.com/goods/2,,,,\n' +
+        'D,간식,1000,컬리,https://www.kurly.com/goods/2,,,,\n' +
+        'E,음료,1000,컬리,https://www.kurly.com/goods/3,,,,\n',
+    );
+    expect(products.map((p) => p.name)).toEqual(['C']);
+    expect(warnings).toHaveLength(4);
+    expect(warnings[0]).toContain('https로 시작하지 않는 URL');
+    expect(keepUrls).toEqual(new Set(['https://www.kurly.com/goods/3'])); // 종류만 틀린 행
+  });
+
+  it('필수 머리글이 없으면 멈춘다', () => {
+    expect(() => readProducts('이름,가격\nA,1\n')).toThrow('종류');
+  });
+});
+
+describe('seed 계획', () => {
+  const base = { type: '간식', seller: '컬리', calories: null, carbs: null, protein: null, fat: null };
+  const old = (id: number, url: string, extra: Partial<ExistingProduct> = {}): ExistingProduct => ({
+    ...base, id, name: `상품${id}`, price: 1000, productUrl: url, isActive: true, ...extra,
+  });
+
+  it('추가·갱신·변경 없음·비활성을 나눈다', () => {
+    const existing = [old(1, 'u1'), old(2, 'u2'), old(3, 'u3'), old(4, 'u4', { isActive: false })];
+    const csv = [
+      { ...base, name: '상품1', price: 1000, productUrl: 'u1' }, // 그대로
+      { ...base, name: '상품2', price: 1500, productUrl: 'u2' }, // 가격 바뀜
+      { ...base, name: '상품4', price: 1000, productUrl: 'u4' }, // 비활성 → 다시 활성
+      { ...base, name: '새 상품', price: 900, productUrl: 'u5' },
+    ];
+    const plan = planSeed(existing, csv);
+    expect(plan.unchanged).toBe(1);
+    expect(plan.toUpdate.map((p) => p.id)).toEqual([2, 4]);
+    expect(plan.toInsert.map((p) => p.productUrl)).toEqual(['u5']);
+    expect(plan.toDeactivate).toEqual([3]); // CSV에서 빠진 활성 상품만
+  });
+
+  it('행이 잘못돼 건너뛴 상품은 비활성화하지 않는다', () => {
+    expect(planSeed([old(1, 'u1')], [], new Set(['u1'])).toDeactivate).toEqual([]);
+  });
+});
+
+describe('쇼핑 추천', () => {
+  const c = (id: number, name: string, type: string, extra: Partial<Candidate> = {}): Candidate => ({
+    id, name, type, calories: null, carbs: null, protein: null, fat: null, ...extra,
+  });
+  const list = [
+    c(1, '저염 닭가슴살 100g', '식재료'),
+    c(2, '차돌 숙주볶음 밀키트', '밀키트'),
+    c(3, '찹스테이크 밀키트', '밀키트'),
+    c(4, '그릭요거트 플레인', '간식'),
+    c(5, '곱창 볶음 밀키트', '밀키트'),
+    c(6, '어묵탕 밀키트', '밀키트'),
+  ];
+  const zero = { calories: 0, carbs: 0, protein: 0, fat: 0 };
+
+  const byId = new Map(list.map((p) => [p.id, p]));
+  const fallback = (p: Candidate) => `기본 ${p.id}`;
+
+  it('목록에 없는 id, 중복, 가격·주소가 든 이유는 버린다', () => {
+    const { picks } = cleanAiPicks(
+      [
+        { productId: 1, reason: '오늘 저녁으로 곁들이기 좋아요' },
+        { productId: 99, reason: '없는 상품' },
+        { productId: 1, reason: '중복' },
+        { productId: 2, reason: '지금 6,480원으로 저렴해요' },
+        { productId: 3, reason: 'https://evil.example 에서 사세요' },
+        { productId: '4', reason: '문자 id' },
+        { productId: 5, reason: '  한 끼로   든든해요  ' },
+      ],
+      byId,
+      fallback,
+    );
+    expect(picks).toEqual([
+      { id: 1, reason: '오늘 저녁으로 곁들이기 좋아요' },
+      { id: 5, reason: '한 끼로 든든해요' },
+    ]);
+    expect(cleanAiPicks({ productId: 1 }, byId, fallback).picks).toEqual([]);
+  });
+
+  it('영양 정보가 없는 상품의 영양 특징 표현은 기본 문장으로 바꾼다', () => {
+    const { picks, replaced } = cleanAiPicks(
+      [
+        { productId: 1, reason: '고단백 저지방 식단에 필수적인 닭가슴살입니다.' },
+        { productId: 4, reason: '설탕이 없어 칼로리 부담 없이 먹을 수 있어요' },
+        { productId: 2, reason: '단백질과 채소로 균형 잡힌 식사가 돼요' },
+        { productId: 3, reason: '오늘 단백질이 60g 부족해 한 끼로 골랐어요' }, // 사용자 기준이라 그대로
+      ],
+      byId,
+      fallback,
+    );
+    expect(replaced).toBe(3);
+    expect(picks.map((p) => p.reason)).toEqual(['기본 1', '기본 4', '기본 2', '오늘 단백질이 60g 부족해 한 끼로 골랐어요']);
+  });
+
+  it('영양 값이 등록된 상품은 그 영양소 표현만 허용한다', () => {
+    const known = c(9, '닭가슴살', '식재료', { calories: 110, protein: 23 });
+    expect(nutritionClaims('단백질이 풍부하고 칼로리가 낮아요', known)).toEqual([]);
+    expect(nutritionClaims('저지방이라 좋아요', known)).toEqual(['저지방']); // 지방 값은 없음
+    expect(nutritionClaims('건강한 간식이에요', known)).toEqual([]); // 영양 값이 하나라도 있음
+    expect(nutritionClaims('건강한 간식이에요', list[3])).toEqual(['건강한']);
+  });
+
+  it('AI 결과가 4개보다 적으면 규칙 결과로 채우고, 6개를 넘지 않는다', () => {
+    const rule = [1, 2, 3, 4, 5].map((id) => ({ id, reason: 'r' }));
+    expect(mergePicks([{ id: 4, reason: 'ai' }], rule).map((p) => p.id)).toEqual([4, 1, 2, 3]);
+    const many = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, reason: 'ai' }));
+    expect(mergePicks(many, rule)).toHaveLength(6);
+  });
+
+  describe('refresh 후보 (최근 2번 추천 제외)', () => {
+    const ids = (history?: number[][]) => candidatesFor(list, history).map((p) => p.id);
+
+    it('기록이 없으면 전부 후보', () => {
+      expect(ids(undefined)).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(ids([])).toEqual([1, 2, 3, 4, 5, 6]);
+    });
+
+    it('최근 2번에 나온 상품을 모두 뺀다', () => {
+      expect(ids([[1], [2]])).toEqual([3, 4, 5, 6]);
+    });
+
+    it('2번보다 오래된 추천은 빼지 않는다', () => {
+      expect(ids([[6], [1], [2]])).toEqual([3, 4, 5, 6]);
+    });
+
+    it('4개가 안 되면 가장 오래전에 추천한 상품부터 다시 쓴다', () => {
+      expect(ids([[1, 2], [3]])).toEqual([1, 4, 5, 6]); // 1이 가장 오래됨
+      expect(ids([[1, 2, 3], [4, 5, 6]])).toEqual([1, 2, 3, 4]); // 모두 빠지면 오래된 순서로 4개 복귀
+    });
+
+    it('두 번 다 나온 상품은 최근 추천으로 본다', () => {
+      // 2는 두 번째에도 나와서 1보다 최근 → 1이 먼저 복귀
+      expect(ids([[2, 1], [2, 3]])).toEqual([1, 4, 5, 6]);
+    });
+
+    it('지금 없는(비활성) 상품 id는 개수에 넣지 않는다', () => {
+      expect(ids([[98, 99], [1, 2]])).toEqual([3, 4, 5, 6]);
+    });
+  });
+
+  it('영양 정보가 없으면 남은 칼로리가 많을 때 밀키트, 단백질이 부족하면 단백질 식품을 앞에 둔다', () => {
+    const picks = pickByRule(list, zero, { calories: 2000, protein: 60 });
+    expect(picks).toHaveLength(5);
+    // 영양 정보가 없으니 "단백질 식품"이라 단정하지 않고 이름만 근거로 말한다
+    expect(picks[0]).toEqual({ id: 1, reason: "오늘 단백질이 60g 부족해 이름에 '닭가슴살'이 들어간 상품을 골랐어요" });
+    expect(ruleReason(list[3], zero, { calories: 2000 })).toBe("이름에 '그릭'이 들어간 상품을 골랐어요");
+    for (const p of picks) expect(nutritionClaims(p.reason, byId.get(p.id)!)).toEqual([]);
+    expect(picks.find((p) => p.id === 2)?.reason).toBe('오늘 2000kcal가 남아 한 끼로 챙기기 좋은 밀키트예요');
+    // 한 종류가 몰리지 않게 처음엔 종류마다 2개까지
+    expect(picks.slice(0, 3).map((p) => p.id).sort()).toEqual([1, 2, 3]);
+  });
+
+  it('남은 칼로리가 적으면 간식을 앞에 둔다', () => {
+    const picks = pickByRule(list, { ...zero, calories: 1800 }, { calories: 2000 });
+    expect(picks[0].id).toBe(4);
+  });
+
+  it('Gemini에는 가격·주소 없이 id·이름·종류·영양만 보낸다', () => {
+    expect(describeCandidate(c(7, '두부', '식재료', { calories: 80, protein: 8 }))).toBe(
+      '7 | 두부 | 식재료 | 80kcal · 단 8g',
+    );
+    expect(describeCandidate(list[1])).toBe('2 | 차돌 숙주볶음 밀키트 | 밀키트 | 영양 정보 없음');
+  });
+});
+
+describe('추천 쿼리 (목표는 앱이 보낸 값만)', () => {
+  const errors = (q: Record<string, string>) =>
+    validateSync(plainToInstance(RecommendationQueryDto, q)).map((e) => e.property);
+
+  it('calories가 없으면 거절한다 (서버 dailyCalorieGoal로 대신하지 않음)', () => {
+    expect(errors({ refresh: 'false' })).toContain('calories');
+  });
+
+  it('앱이 보낸 목표는 숫자로 바꿔 그대로 받는다', () => {
+    const q = plainToInstance(RecommendationQueryDto, {
+      refresh: 'true', calories: '1850', carbs: '194', protein: '97', fat: '48',
+    });
+    expect(validateSync(q)).toEqual([]);
+    expect(q).toMatchObject({ refresh: true, calories: 1850, carbs: 194, protein: 97, fat: 48 });
+  });
+});

@@ -10,7 +10,11 @@ import { Notification } from '../notifications/entities/notification.entity';
 import { PostComment } from '../posts/entities/post-comment.entity';
 import { PostLike } from '../posts/entities/post-like.entity';
 import { Post } from '../posts/entities/post.entity';
+import { CartItem } from '../cart/entities/cart-item.entity';
+import { OrderItem } from '../orders/entities/order-item.entity';
+import { Order } from '../orders/entities/order.entity';
 import { RecordDay } from '../streak/entities/record-day.entity';
+import { Subscription } from '../subscriptions/entities/subscription.entity';
 import { Weight } from '../weights/entities/weight.entity';
 import { hashPassword, verifyPassword } from '../auth/password';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -87,7 +91,7 @@ export class UsersService {
   }
 
   // 회원 탈퇴: 본인의 계정과 기록을 한 번에 삭제한다(중간에 실패하면 전부 취소).
-  // shortcut: 주문 익명화·포인트 소멸은 쇼핑 기능이 생길 때 같이 처리
+  // 쇼핑(모의 결제)의 장바구니·주문·주문 상품·데모 구독도 함께 지운다(탈퇴 안내 문구와 같게).
   remove(id: number) {
     return this.dataSource.transaction(async (m) => {
       // 크루장이 탈퇴하면 크루도 함께 사라지고, 크루원이면 크루에서 빠진다
@@ -108,6 +112,11 @@ export class UsersService {
       await m.delete(PostComment, { userId: id });
       await m.delete(Notification, { userId: id });
       await m.delete(CrewReward, { userId: id });
+      await m.delete(CartItem, { userId: id });
+      await m.delete(Subscription, { userId: id });
+      const orders = await m.find(Order, { where: { userId: id }, select: { id: true } });
+      if (orders.length) await m.delete(OrderItem, { orderRowId: In(orders.map((o) => o.id)) });
+      await m.delete(Order, { userId: id });
       await m.delete(Weight, { userId: id });
       await m.delete(Meal, { userId: id });
       await m.delete(RecordDay, { userId: id });

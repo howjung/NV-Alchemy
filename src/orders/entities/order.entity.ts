@@ -1,0 +1,45 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  OneToMany,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
+import { OrderItem } from './order-item.entity';
+
+// READY: 주문만 만들고 결제 전 / PAID: 모의 결제 완료 / CANCELED: 취소(지금은 만드는 곳 없음)
+export type OrderStatus = 'READY' | 'PAID' | 'CANCELED';
+
+// 앱 안 모의 결제 주문(실제 결제·배송 없음). 상품은 order_item에 여러 개 담긴다.
+@Entity()
+export class Order {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Index()
+  @Column()
+  userId: number;
+
+  @Column()
+  orderName: string; // 예: '닭가슴살 1kg 외 2건' (100자 이내)
+
+  @Column({ type: 'int' })
+  amount: number; // 서버의 product.price × 수량 합계로만 정한다
+
+  // 장바구니에서 주문했으면 결제 뒤 장바구니에서 뺀다
+  @Column({ default: false })
+  fromCart: boolean;
+
+  @Column({ type: 'varchar', default: 'READY' })
+  status: OrderStatus;
+
+  @OneToMany(() => OrderItem, (item) => item.order, { cascade: ['insert'] })
+  items: OrderItem[];
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  paidAt: Date | null;
+}

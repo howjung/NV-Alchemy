@@ -17,13 +17,13 @@ import { ChatDto } from './dto/chat.dto';
 import { TipQueryDto } from './dto/tip-query.dto';
 import { Nutrients, pickTip, Tip } from './tip';
 
-const MODEL = 'gemini-3.1-flash-lite';
-const URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+export const MODEL = 'gemini-3.1-flash-lite';
+export const URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
 export const CHAT_DAILY_LIMIT = 20; // 한 사람당 하루 질문 수(무료 사용량 보호, 제안값)
 
 // 실패 사유를 로그로 남긴다. Gemini 오류 본문에는 요청한 키·내용이 들어 있지 않다.
-async function failure(res: Response) {
+export async function failure(res: Response) {
   const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
   return `Gemini ${res.status} ${body?.error?.message ?? ''}`.slice(0, 300);
 }
