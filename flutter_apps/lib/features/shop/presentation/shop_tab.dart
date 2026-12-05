@@ -608,7 +608,7 @@ class _ShopTabState extends State<ShopTab> {
       if (p.protein case final v?) '단 ${_comma(v)}g',
       if (p.fat case final v?) '지 ${_comma(v)}g',
     ].join(' · ');
-    return _panel([
+    final card = _panel([
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -651,61 +651,112 @@ class _ShopTabState extends State<ShopTab> {
         ),
       ],
       const SizedBox(height: 12),
-      const Text('등록 시점 가격', style: _caption),
-      Text(
-        _won(p.price),
-        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-      ),
-      const SizedBox(height: 10),
+      // 카드는 담기만 두고, 구매·구독·링크는 카드를 누르면 뜨는 상세 시트로 옮겼다(한 화면에 여러 상품이 보이게)
       Row(
         children: [
           Expanded(
-            child: OutlinedButton(
-              onPressed: _adding == p.id ? null : () => _addToCart(p),
-              child: const Text('장바구니 담기'),
+            child: Text(
+              _won(p.price),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: FilledButton(
-              onPressed: () =>
-                  _push(ShopCheckoutScreen(lines: [(product: p, quantity: 1)])),
-              child: const Text('앱에서 구매'),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          onPressed: () => _push(SubscribeScreen(product: p)),
-          icon: const Icon(Icons.autorenew, size: 18),
-          label: const Text('정기 구독 (데모)'),
-        ),
-      ),
-      const Padding(
-        padding: EdgeInsets.only(top: 4),
-        child: Text('앱 구매·구독은 모의 결제예요 (실제로 돈이 빠져나가지 않아요)', style: _caption),
-      ),
-      Row(
-        children: [
-          TextButton.icon(
-            onPressed: () => _open(p.productUrl, LaunchMode.inAppBrowserView),
-            icon: const Icon(Icons.storefront_outlined, size: 16),
-            label: const Text('홈페이지에서 보기'),
-          ),
-          const Spacer(),
-          TextButton.icon(
-            onPressed: () =>
-                _open(p.productUrl, LaunchMode.externalApplication),
-            icon: const Icon(Icons.open_in_new, size: 16),
-            label: const Text('외부에서 열기'),
+          OutlinedButton(
+            onPressed: _adding == p.id ? null : () => _addToCart(p),
+            child: const Text('장바구니 담기'),
           ),
         ],
       ),
     ]);
+    return Semantics(
+      button: true,
+      label: '${p.name} 상세 보기',
+      child: GestureDetector(onTap: () => _detail(p), child: card),
+    );
   }
+
+  /// 상품 상세 시트: 바로 구매, 데모 구독, 판매처 페이지 열기.
+  Future<void> _detail(ShopProduct p) => showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    constraints: const BoxConstraints(maxWidth: 402),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (sheet) {
+      void go(Widget screen) {
+        Navigator.pop(sheet);
+        _push(screen);
+      }
+
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(p.name, style: _bold),
+              Text(p.seller, style: _caption),
+              const SizedBox(height: 10),
+              const Text('등록 시점 가격', style: _caption),
+              Text(
+                _won(p.price),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => go(
+                    ShopCheckoutScreen(lines: [(product: p, quantity: 1)]),
+                  ),
+                  child: const Text('앱에서 구매'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => go(SubscribeScreen(product: p)),
+                  icon: const Icon(Icons.autorenew, size: 18),
+                  label: const Text('정기 구독 (데모)'),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Text(
+                  '앱 구매·구독은 모의 결제예요 (실제로 돈이 빠져나가지 않아요)',
+                  style: _caption,
+                ),
+              ),
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: () =>
+                        _open(p.productUrl, LaunchMode.inAppBrowserView),
+                    icon: const Icon(Icons.storefront_outlined, size: 16),
+                    label: const Text('홈페이지에서 보기'),
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: () =>
+                        _open(p.productUrl, LaunchMode.externalApplication),
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('외부에서 열기'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 
   /// 하단 장바구니 바(담은 상품이 있을 때). 예전 쇼핑 탭과 같은 모양.
   Widget _cartBar() => ColoredBox(

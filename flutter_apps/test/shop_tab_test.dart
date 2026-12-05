@@ -187,7 +187,7 @@ void main() {
     expect(query['fat'], '${macros.fat}');
   });
 
-  testWidgets('등록 상품 카드: 종류·이름·판매처·등록 시점 가격, 추천이면 AI 추천 태그와 이유', (
+  testWidgets('등록 상품 카드: 종류·이름·판매처·가격, 추천이면 AI 추천 태그와 이유', (
     tester,
   ) async {
     await pump(tester);
@@ -196,7 +196,6 @@ void main() {
     expect(find.textContaining('12,900원'), findsOneWidget);
     expect(find.textContaining('62,560원'), findsOneWidget);
     expect(find.text('컬리'), findsNWidgets(3));
-    expect(find.text('등록 시점 가격'), findsNWidgets(3));
     expect(find.text('AI 추천'), findsOneWidget);
     expect(find.text('오늘 단백질이 부족해 채우기 좋아요'), findsOneWidget);
     // AI 추천순: 추천 상품이 맨 위
@@ -273,6 +272,21 @@ void main() {
     await tester.pump(const Duration(seconds: 5)); // 토스트가 사라지게
   });
 
+  testWidgets('카드는 담기만 두고, 누르면 상세 시트에서 구매·구독을 연다', (tester) async {
+    await pump(tester);
+    final c = card('닭가슴살 1kg').first;
+    expect(find.descendant(of: c, matching: find.text('앱에서 구매')), findsNothing);
+    expect(
+      find.descendant(of: c, matching: find.text('장바구니 담기')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('닭가슴살 1kg').first);
+    await tester.pumpAndSettle();
+    expect(find.text('앱에서 구매'), findsOneWidget);
+    expect(find.text('정기 구독 (데모)'), findsOneWidget);
+    expect(find.text('홈페이지에서 보기'), findsOneWidget);
+  });
+
   testWidgets('장바구니 아이콘과 [앱에서 구매]는 탭바 없는 전체 화면으로 연다', (tester) async {
     await pump(tester);
     await tester.tap(find.byTooltip('장바구니'));
@@ -282,12 +296,9 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await tester.tap(
-      find.descendant(
-        of: card('닭가슴살 1kg').first,
-        matching: find.widgetWithText(FilledButton, '앱에서 구매'),
-      ),
-    );
+    await tester.tap(find.text('닭가슴살 1kg').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '앱에서 구매'));
     await tester.pumpAndSettle();
     expect(find.text('결제 확인'), findsOneWidget);
     expect(find.text('모의 결제 · 실제로 돈이 빠져나가지 않아요'), findsOneWidget);
@@ -295,12 +306,9 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await tester.tap(
-      find.descendant(
-        of: card('닭가슴살 1kg').first,
-        matching: find.text('정기 구독 (데모)'),
-      ),
-    );
+    await tester.tap(find.text('닭가슴살 1kg').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('정기 구독 (데모)'));
     await tester.pumpAndSettle();
     expect(find.text('정기 구독'), findsOneWidget);
     expect(find.text('첫 회 결제하기 · 62,560원'), findsOneWidget);
@@ -389,6 +397,8 @@ void main() {
     products = () => _json([_yogurt]);
     recommendations = () => _json([]);
     await pump(tester);
+    await tester.tap(find.text('그릭요거트 플레인 400g'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('홈페이지에서 보기'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('외부에서 열기'));
@@ -407,6 +417,8 @@ void main() {
     recommendations = () => _json([]);
     launcher.result = false;
     await pump(tester);
+    await tester.tap(find.text('그릭요거트 플레인 400g'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('홈페이지에서 보기'));
     await tester.pumpAndSettle();
     // 인앱 브라우저가 안 되면 외부 브라우저로 한 번 더 시도한 뒤 안내
