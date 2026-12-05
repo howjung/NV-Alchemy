@@ -171,24 +171,24 @@ void main() {
     await pump(tester, const CartScreen());
     expect(find.text('모의 결제 · 실제로 돈이 빠져나가지 않아요'), findsOneWidget);
     expect(find.text('판매가 끝난 상품이에요 (결제에서 빠져요)'), findsOneWidget);
-    expect(find.text('결제하기 · 88,360원'), findsOneWidget); // 12,900×2 + 62,560
+    expect(find.text('주문하기 · 88,360원'), findsOneWidget); // 12,900×2 + 62,560
 
     await tester.tap(find.byTooltip('수량 늘리기').at(1)); // 닭가슴살 1 → 2
     await tester.pumpAndSettle();
     expect(requests.last.method, 'PATCH');
     expect(jsonDecode(requests.last.body), {'quantity': 2});
-    expect(find.text('결제하기 · 150,920원'), findsOneWidget);
+    expect(find.text('주문하기 · 150,920원'), findsOneWidget);
 
     await tester.tap(find.byTooltip('장바구니에서 빼기').first);
     await tester.pumpAndSettle();
     expect(requests.last.method, 'DELETE');
     expect(find.text('그릭요거트'), findsNothing);
-    expect(find.text('결제하기 · 125,120원'), findsOneWidget);
+    expect(find.text('주문하기 · 125,120원'), findsOneWidget);
   });
 
-  testWidgets('장바구니 [결제하기] → 결제 확인 → 모의 결제 → 완료 → 주문 내역', (tester) async {
+  testWidgets('장바구니 [주문하기] → 결제 확인 → 모의 결제 → 완료 → 주문 내역', (tester) async {
     await pump(tester, const CartScreen());
-    await tester.tap(find.text('결제하기 · 88,360원'));
+    await tester.tap(find.text('주문하기 · 88,360원'));
     await tester.pumpAndSettle();
 
     // 결제 확인 화면: 아직 주문을 만들지 않는다
@@ -229,7 +229,7 @@ void main() {
     final nav = tester.state<NavigatorState>(find.byType(Navigator));
     nav.push(MaterialPageRoute<void>(builder: (_) => const CartScreen()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('결제하기 · 88,360원'));
+    await tester.tap(find.text('주문하기 · 88,360원'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('결제하기 · 88,360원'));
     await tester.pumpAndSettle();

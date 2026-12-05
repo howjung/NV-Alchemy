@@ -234,8 +234,19 @@ class _CartScreenState extends State<CartScreen> {
           ),
         ),
         null => const Center(child: CircularProgressIndicator()),
-        [] => const Center(
-          child: Text('장바구니가 비어 있어요.', style: TextStyle(color: shopMuted)),
+        // [보강·하우정] 빈 장바구니에서 바로 쇼핑으로 돌아갈 수 있게
+        [] => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('장바구니가 비어 있어요.', style: TextStyle(color: shopMuted)),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('쇼핑하러 가기'),
+              ),
+            ],
+          ),
         ),
         _ => ListView(
           padding: const EdgeInsets.all(20),
@@ -259,7 +270,8 @@ class _CartScreenState extends State<CartScreen> {
       bottom: payable.isEmpty
           ? null
           : payButton(
-              '결제하기 · ${won(total)}',
+              // [보강·하우정] 다음 화면도 '결제하기'라 두 번 결제하는 것처럼 읽혀서 구분한다
+              '주문하기 · ${won(total)}',
               () => _checkout(payable),
               busy: _busy,
             ),
