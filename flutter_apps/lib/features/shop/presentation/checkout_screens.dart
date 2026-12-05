@@ -113,7 +113,7 @@ class _ShopCheckoutScreenState extends State<ShopCheckoutScreen> {
         ],
         shopPanel([
           _totalRow(_total),
-          const Text('등록 시점 가격 기준이에요. 서버가 다시 계산해서 결제해요.', style: shopCaption),
+          const Text('결제할 때 최신 가격으로 다시 확인해요.', style: shopCaption),
         ]),
         const SizedBox(height: 12),
         const Text('실제 상품은 배송되지 않는 데모 주문이에요.', style: shopCaption),
@@ -262,10 +262,7 @@ class _CartScreenState extends State<CartScreen> {
             ],
             shopPanel([
               _totalRow(total),
-              const Text(
-                '등록 시점 가격 기준이에요. 서버가 다시 계산해서 결제해요.',
-                style: shopCaption,
-              ),
+              const Text('결제할 때 최신 가격으로 다시 확인해요.', style: shopCaption),
             ]),
           ],
         ),

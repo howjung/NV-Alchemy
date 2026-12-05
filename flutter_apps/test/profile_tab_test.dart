@@ -106,6 +106,18 @@ void main() {
     expect(find.widgetWithText(OutlinedButton, '로그아웃'), findsOneWidget);
   });
 
+  testWidgets('signed in: address, card and delivery alert are hidden', (
+    tester,
+  ) async {
+    _serveSubscriptions(const []);
+    addTearDown(() => signedIn = false);
+    await _pump(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('배송지 관리'), findsNothing);
+    expect(find.text('결제 수단'), findsNothing);
+    expect(find.text('주문 · 구독 내역'), findsOneWidget);
+  });
+
   testWidgets('blocked list shows the blocked user initial, not mine', (
     tester,
   ) async {

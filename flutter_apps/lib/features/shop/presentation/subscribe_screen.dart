@@ -93,9 +93,8 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          // [보강·하우정] 데모 구독 안내가 모의 결제도 알려 주므로 배너는 하나만
           const DemoSubscriptionNotice(),
-          const SizedBox(height: 8),
-          const MockPaymentNotice(),
           const SizedBox(height: 12),
           shopPanel([
             Text(p.seller, style: shopCaption),
@@ -111,15 +110,18 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
           shopPanel([
             const Text('배송 주기', style: shopBold),
             const SizedBox(height: 8),
-            SegmentedButton<String>(
-              segments: [
-                for (final c in subscriptionCycles)
-                  ButtonSegment(value: c, label: Text('$c마다')),
-              ],
-              selected: {_cycle},
-              onSelectionChanged: _busy
-                  ? null
-                  : (value) => setState(() => _cycle = value.first),
+            SizedBox(
+              width: double.infinity, // [보강·하우정] 주기 버튼을 전체 폭으로
+              child: SegmentedButton<String>(
+                segments: [
+                  for (final c in subscriptionCycles)
+                    ButtonSegment(value: c, label: Text('$c마다')),
+                ],
+                selected: {_cycle},
+                onSelectionChanged: _busy
+                    ? null
+                    : (value) => setState(() => _cycle = value.first),
+              ),
             ),
             const SizedBox(height: 12),
             Row(
@@ -149,7 +151,7 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
           ]),
           const SizedBox(height: 12),
           const Text(
-            '결제 금액은 서버에 등록된 가격으로 다시 계산해요. 구독은 주문 · 구독 내역에서 해지할 수 있어요.',
+            '결제할 때 최신 가격으로 다시 확인해요. 구독은 주문 · 구독 내역에서 언제든 해지할 수 있어요.',
             style: shopCaption,
           ),
         ],

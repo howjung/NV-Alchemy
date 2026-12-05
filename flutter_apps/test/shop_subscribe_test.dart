@@ -86,7 +86,7 @@ void main() {
   testWidgets('데모 구독 안내, 주기·수량 선택, 첫 회 모의 결제', (tester) async {
     await pump(tester);
     expect(find.text(demoSubscriptionNotice), findsOneWidget);
-    expect(find.text('모의 결제 · 실제로 돈이 빠져나가지 않아요'), findsOneWidget);
+    expect(find.text('모의 결제 · 실제로 돈이 빠져나가지 않아요'), findsNothing); // 배너는 하나만
     expect(find.textContaining('다음 결제'), findsNothing); // 다음 결제일은 보여 주지 않는다
     expect(find.text('첫 회 결제하기 · 12,900원'), findsOneWidget);
 

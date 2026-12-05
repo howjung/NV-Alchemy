@@ -254,18 +254,21 @@ class _ProfileTabState extends State<ProfileTab> {
                     () => Navigator.pushNamed(context, AppRoutes.orderHistory),
                 icon: Icons.receipt_long_outlined,
               ),
-              _row(
-                '배송지 관리',
-                () => _open(ProfileView.address),
-                icon: Icons.location_on_outlined,
-                value: '${_addresses.length}곳',
-              ),
-              _row(
-                '결제 수단',
-                () => _open(ProfileView.payment),
-                icon: Icons.credit_card,
-                value: '${_cards.length}개',
-              ),
+              // [보강·하우정] 병합된 쇼핑(모의 결제)은 배송지·결제 수단을 쓰지 않아 로그인 상태에서는 숨긴다
+              if (!signedIn) ...[
+                _row(
+                  '배송지 관리',
+                  () => _open(ProfileView.address),
+                  icon: Icons.location_on_outlined,
+                  value: '${_addresses.length}곳',
+                ),
+                _row(
+                  '결제 수단',
+                  () => _open(ProfileView.payment),
+                  icon: Icons.credit_card,
+                  value: '${_cards.length}개',
+                ),
+              ],
             ]),
             _group('설정', [
               _row(
@@ -701,7 +704,8 @@ class _ProfileTabState extends State<ProfileTab> {
       ], trailing: _topAction('추가', () => _addCard(context, refresh))),
       ProfileView.alerts => _page(context, '알림 설정', [
         _menu([
-          for (var i = 0; i < _alerts.length; i++)
+          // [보강·하우정] 로그인 상태(배송 없는 모의 결제)에서는 '배송' 알림을 숨긴다
+          for (var i = 0; i < (signedIn ? 2 : _alerts.length); i++)
             SwitchListTile(
               title: Text(['식단 기록', '크루 활동', '배송'][i], style: _strong),
               subtitle: Text(

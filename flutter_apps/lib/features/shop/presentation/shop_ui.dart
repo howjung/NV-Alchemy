@@ -113,7 +113,7 @@ class ShopPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppTheme.background,
     appBar: AppBar(
-      title: Text(title),
+      title: Text(title, style: shopBold), // [보강·하우정] 다른 화면 제목처럼 굵게
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.white,
     ),
