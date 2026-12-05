@@ -18,9 +18,12 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-// [보강·하우정] 다이나믹 스플래시 "아침의 물 한 잔": 맑은 하늘색 배경에 물방울이 톡 떨어져
-// 탱글탱글 두 번 튀어 오르며 마스코트로 깨어나고(기지개 + 반짝임), 화면이 원형으로 번지며 다음 화면이 열린다.
-// 로그인으로 갈 땐 마스코트가 로그인 로고 자리로 날아간다(Hero).
+// [보강·하우정] 다이나믹 스플래시 "아침의 물 한 잔"(1.9초).
+// 마스코트 SVG를 몸통·눈·얼굴(볼·입) 레이어로 나눠(splash_body/eyes/face.svg),
+// 몸통이 젤리처럼 늘어나고 납작해지는 동안 얼굴은 한 박자 늦게 따라오고(팔로우 스루),
+// 눈을 감은 채 떨어져 튀어 오르며 눈을 뜨고 깜빡인다. 뒤에는 빛무리, 착지마다 바닥 물결 2겹,
+// 자리를 잡으면 AI 스캔 링이 훑고 물방울·반짝임 입자가 피어오른다.
+// 끝나면 원형으로 번지며 다음 화면이 열리고, 로그인으로 갈 땐 마스코트가 로고 자리로 날아간다(Hero).
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final _t = AnimationController(
@@ -28,9 +31,9 @@ class _SplashScreenState extends State<SplashScreen>
     duration: const Duration(milliseconds: 1900),
   );
 
-  static const _land = .28; // 첫 착지
-  static const _bounce1 = .5; // 두 번째 착지
-  static const _bounce2 = .62; // 세 번째 착지
+  // 타임라인(0~1)
+  static const _land1 = .26, _land2 = .46, _land3 = .58;
+  static const _lag = .035; // 얼굴이 몸통보다 늦게 따라오는 시간
 
   @override
   void initState() {
@@ -52,7 +55,6 @@ class _SplashScreenState extends State<SplashScreen>
         settings: RouteSettings(name: target),
         transitionDuration: const Duration(milliseconds: 650),
         pageBuilder: (context, _, _) => AppRoutes.routes[target]!(context),
-        // 화면 가운데에서 원이 번지며 다음 화면이 드러난다
         transitionsBuilder: (_, animation, _, child) => ClipPath(
           clipper: _CircleReveal(
             CurvedAnimation(
@@ -72,26 +74,48 @@ class _SplashScreenState extends State<SplashScreen>
     super.dispose();
   }
 
-  // 0~1 구간 값
   static double _seg(double t, double a, double b) =>
       ((t - a) / (b - a)).clamp(0.0, 1.0);
 
-  // 착지 순간에 짧게 1이 되는 펄스(납작해지는 정도)
-  static double _pulse(double t, double at) =>
-      (1 - (t - at).abs() / .05).clamp(0.0, 1.0);
+  static double _pulse(double t, double at, [double w = .05]) =>
+      (1 - (t - at).abs() / w).clamp(0.0, 1.0);
+
+  // 납작(+)·길쭉(-). 떨어지고 튀어 오르는 동안은 길쭉, 착지 순간은 납작.
+  static double _squash(double t) {
+    if (t < 0) return 0;
+    final air = t < _land1
+        ? -.22 * _seg(t, 0, _land1)
+        : t < _land2
+        ? -.10 * math.sin(math.pi * _seg(t, _land1, _land2))
+        : t < _land3
+        ? -.04 * math.sin(math.pi * _seg(t, _land2, _land3))
+        : 0.0;
+    return air +
+        _pulse(t, _land1) +
+        .55 * _pulse(t, _land2, .04) +
+        .25 * _pulse(t, _land3, .035);
+  }
 
   // 세로 위치: 낙하 → 큰 튐 → 작은 튐 → 정지
-  double _y(double t, double fall) {
-    if (t < _land) return -fall * (1 - math.pow(t / _land, 2));
-    if (t < _bounce1) {
-      final p = _seg(t, _land, _bounce1);
-      return -70 * 4 * p * (1 - p);
+  static double _y(double t, double fall) {
+    if (t < _land1) return -fall * (1 - math.pow(_seg(t, 0, _land1), 2));
+    if (t < _land2) {
+      final p = _seg(t, _land1, _land2);
+      return -56 * 4 * p * (1 - p);
     }
-    if (t < _bounce2) {
-      final p = _seg(t, _bounce1, _bounce2);
-      return -22 * 4 * p * (1 - p);
+    if (t < _land3) {
+      final p = _seg(t, _land2, _land3);
+      return -16 * 4 * p * (1 - p);
     }
     return 0;
+  }
+
+  // 눈 뜬 정도: 감은 채 떨어지다 첫 튐 꼭대기에서 번쩍 뜨고, 자리 잡은 뒤 한 번 깜빡
+  static double _eyes(double t) {
+    if (t < .36) return .08;
+    if (t < .44)
+      return .08 + .92 * Curves.easeOutBack.transform(_seg(t, .36, .44));
+    return 1 - .92 * _pulse(t, .74, .035);
   }
 
   @override
@@ -109,118 +133,115 @@ class _SplashScreenState extends State<SplashScreen>
         animation: _t,
         builder: (context, _) {
           final t = _t.value;
-          final height = MediaQuery.sizeOf(context).height;
-          // 납작(+)·길쭉(-): 착지 때 납작, 떨어지는 동안 길쭉
-          final squash =
-              _pulse(t, _land) +
-              .6 * _pulse(t, _bounce1) +
-              .3 * _pulse(t, _bounce2) -
-              (t < _land ? .18 * t / _land : 0);
-          // 깨어나기: 첫 착지에서 물방울이 마스코트로 바뀌고, 다 튄 뒤 기지개(좌우로 흔들) + 반짝임
-          final awake = _seg(t, _land, _land + .06);
-          final pop = Curves.elasticOut.transform(_seg(t, _land, .46));
-          final w = _seg(t, .64, .84);
-          final wiggle = math.sin(w * math.pi * 4) * .09 * (1 - w);
-          final title = Curves.easeOut.transform(_seg(t, .7, .95));
-          return Stack(
-            alignment: Alignment.center,
+          final fall = MediaQuery.sizeOf(context).height * .55;
+          final s = _squash(t);
+          // 얼굴은 몸통이 찌그러진 만큼 늦게 따라와 아래위로 출렁인다
+          final faceDy = 9 * (_squash(t - _lag) - s);
+          final w = _seg(t, _land3, .78);
+          final wiggle = math.sin(w * math.pi * 3) * .07 * (1 - w);
+          final title = Curves.easeOut.transform(_seg(t, .72, .95));
+          final glow =
+              .35 + .65 * Curves.easeOut.transform(_seg(t, _land1, .62));
+          return Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // 착지할 때마다 퍼지는 물결
-              for (final (at, size) in [(_land, 1.0), (_bounce1, .6)])
-                Transform.translate(
-                  offset: const Offset(0, 66),
-                  child: _ripple(
-                    Curves.easeOutCubic.transform(_seg(t, at, at + .4)),
-                    size,
+              SizedBox(
+                width: 320,
+                height: 260,
+                child: CustomPaint(
+                  // 1층: 빛무리 + 바닥 물결 / 3층: AI 스캔 링 + 입자
+                  painter: _SplashBackPainter(
+                    glow: glow + .25 * _pulse(t, _land1, .12),
+                    ripples: [
+                      _seg(t, _land1, _land1 + .4),
+                      _seg(t, _land1 + .07, _land1 + .47),
+                      _seg(t, _land2, _land2 + .3) * .6,
+                    ],
                   ),
-                ),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Transform.translate(
-                    offset: Offset(0, _y(t, height * .55)),
-                    child: Transform(
-                      alignment: Alignment.bottomCenter,
-                      transform: Matrix4.diagonal3Values(
-                        1 + .28 * squash,
-                        1 - .28 * squash,
-                        1,
-                      )..rotateZ(wiggle),
-                      child: SizedBox(
-                        width: 120,
-                        height: 138,
-                        child: Stack(
-                          alignment: Alignment.bottomCenter,
-                          children: [
-                            // 깨어나기 전: 얼굴 없는 맑은 물방울
-                            Opacity(
-                              opacity: 1 - awake,
-                              child: const CustomPaint(
-                                size: Size(48, 62),
-                                painter: _DropPainter(),
-                              ),
-                            ),
-                            Opacity(
-                              opacity: awake,
-                              child: Transform.scale(
-                                scale: .7 + .3 * pop,
-                                alignment: Alignment.bottomCenter,
-                                child: Hero(
-                                  tag: 'antifreeze-mascot',
+                  foregroundPainter: _SplashScanPainter(
+                    scan: _seg(t, .64, .9),
+                    sparkle: _seg(t, .7, 1),
+                  ),
+                  child: Align(
+                    alignment: const Alignment(0, .55),
+                    child: Transform.translate(
+                      offset: Offset(0, _y(t, fall)),
+                      child: Transform(
+                        alignment: Alignment.bottomCenter,
+                        transform: Matrix4.rotationZ(wiggle)
+                          ..scaleByDouble(1 + .26 * s, 1 - .26 * s, 1, 1),
+                        // 2층: 마스코트(몸통 → 얼굴 → 눈)
+                        child: Hero(
+                          tag: 'antifreeze-mascot',
+                          child: SizedBox(
+                            width: 120,
+                            height: 138,
+                            child: Stack(
+                              children: [
+                                SvgPicture.asset(
+                                  'assets/images/splash_body.svg',
+                                  width: 120,
+                                  height: 138,
+                                ),
+                                Transform.translate(
+                                  offset: Offset(0, faceDy),
                                   child: SvgPicture.asset(
-                                    'assets/images/splash_mascot.svg',
+                                    'assets/images/splash_face.svg',
                                     width: 120,
                                     height: 138,
                                   ),
                                 ),
-                              ),
-                            ),
-                            // 깨어날 때 톡톡 터지는 반짝임
-                            for (final (i, dx, dy) in [
-                              (0, -58.0, 18.0),
-                              (1, 60.0, 4.0),
-                              (2, 44.0, -50.0),
-                            ])
-                              Positioned(
-                                left: 60 + dx - 8,
-                                top: 40 + dy,
-                                child: _sparkle(
-                                  _seg(t, .68 + .05 * i, .82 + .05 * i),
+                                Transform.translate(
+                                  offset: Offset(0, faceDy * 1.2),
+                                  child: Transform(
+                                    alignment: const Alignment(
+                                      0,
+                                      -.158,
+                                    ), // 눈 높이(viewBox y≈58)
+                                    transform: Matrix4.diagonal3Values(
+                                      1,
+                                      _eyes(t),
+                                      1,
+                                    ),
+                                    child: SvgPicture.asset(
+                                      'assets/images/splash_eyes.svg',
+                                      width: 120,
+                                      height: 138,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                          ],
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 22),
-                  Opacity(
-                    opacity: title,
-                    child: Transform.translate(
-                      offset: Offset(0, 12 * (1 - title)),
-                      child: const Column(
-                        children: [
-                          Text(
-                            'Antifreeze',
-                            style: TextStyle(
-                              color: AppTheme.primary,
-                              fontSize: 36,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          SizedBox(height: 8),
-                          Text(
-                            '내 몸에 맞춘 AI식단, 크루와 함께 꾸준하게',
-                            style: TextStyle(
-                              color: AppTheme.muted,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Opacity(
+                opacity: title,
+                child: Transform.translate(
+                  offset: Offset(0, 12 * (1 - title)),
+                  child: const Column(
+                    children: [
+                      Text(
+                        'Antifreeze',
+                        style: TextStyle(
+                          color: AppTheme.primary,
+                          fontSize: 36,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
+                      SizedBox(height: 8),
+                      Text(
+                        '내 몸에 맞춘 AI식단, 크루와 함께 꾸준하게',
+                        style: TextStyle(color: AppTheme.muted, fontSize: 14),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ],
           );
@@ -228,63 +249,125 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     ),
   );
-
-  Widget _ripple(double p, double size) {
-    final d = (30 + 300 * p) * size;
-    return Opacity(
-      opacity: p == 0 ? 0 : (1 - p) * .7,
-      child: Container(
-        width: d,
-        height: d * .26,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(400),
-          border: Border.all(color: AppTheme.accent, width: 2),
-        ),
-      ),
-    );
-  }
-
-  Widget _sparkle(double p) => Opacity(
-    opacity: p == 0 ? 0 : (p < .7 ? 1 : (1 - p) / .3),
-    child: Transform.scale(
-      scale: Curves.easeOutBack.transform(p),
-      child: const Text(
-        '✦',
-        style: TextStyle(color: Color(0xFFFFC94D), fontSize: 18),
-      ),
-    ),
-  );
 }
 
-/// 얼굴 없는 물방울(깨어나기 전 모습).
-class _DropPainter extends CustomPainter {
-  const _DropPainter();
+// 바닥 위치(캐릭터 발밑): 캔버스 높이 대비 비율
+const _floor = .885;
+
+/// 1층: 캐릭터 뒤 원형 빛무리와 착지 때 바닥에 퍼지는 물결.
+class _SplashBackPainter extends CustomPainter {
+  const _SplashBackPainter({required this.glow, required this.ripples});
+
+  final double glow; // 빛무리 세기 0~1+
+  final List<double> ripples; // 각 물결의 진행도 0~1
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    final drop = Path()
-      ..moveTo(w / 2, 0)
-      ..cubicTo(w * .62, h * .25, w, h * .46, w, h * .68)
-      ..arcToPoint(Offset(0, h * .68), radius: Radius.circular(w / 2))
-      ..cubicTo(0, h * .46, w * .38, h * .25, w / 2, 0);
-    canvas.drawPath(
-      drop,
+    final center = Offset(size.width / 2, size.height * .55);
+    final r = size.width * .5;
+    canvas.drawCircle(
+      center,
+      r,
       Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFDDF3FF), Color(0xFF7FB8F0)],
-        ).createShader(Offset.zero & size),
+        ..shader = RadialGradient(
+          colors: [
+            Colors.white.withValues(alpha: (.85 * glow).clamp(0.0, 1.0)),
+            const Color(0xFFBFEAF5)
+                .withValues(alpha: (.5 * glow).clamp(0.0, 1.0)),
+            const Color(0x00BFEAF5),
+          ],
+          stops: const [0, .45, 1],
+        ).createShader(Rect.fromCircle(center: center, radius: r)),
     );
-    canvas.drawOval(
-      Rect.fromLTWH(w * .58, h * .5, w * .16, h * .14),
-      Paint()..color = Colors.white.withValues(alpha: .8),
-    );
+    final floor = Offset(size.width / 2, size.height * _floor);
+    for (final p in ripples) {
+      if (p <= 0 || p >= 1) continue;
+      final e = Curves.easeOutCubic.transform(p);
+      final w = 40 + size.width * .9 * e;
+      canvas.drawOval(
+        Rect.fromCenter(center: floor, width: w, height: w * .22),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2 * (1 - p) + .6
+          ..color = AppTheme.accent.withValues(alpha: .65 * (1 - p)),
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(_DropPainter old) => false;
+  bool shouldRepaint(_SplashBackPainter old) => true;
+}
+
+/// 3층: 자리를 잡은 캐릭터를 아래에서 위로 훑는 얇은 AI 스캔 링과, 주변에서 피어오르는 입자 4개.
+class _SplashScanPainter extends CustomPainter {
+  const _SplashScanPainter({required this.scan, required this.sparkle});
+
+  final double scan; // 스캔 링 진행도 0~1
+  final double sparkle; // 입자 진행도 0~1
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final bottom = size.height * _floor, top = bottom - 150;
+    if (scan > 0 && scan < 1) {
+      final e = Curves.easeInOutSine.transform(scan);
+      final y = bottom - (bottom - top) * e;
+      final fade = math.sin(math.pi * scan);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(cx, y), width: 150, height: 26),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..shader = LinearGradient(
+            colors: [
+              const Color(0x006C63FF),
+              const Color(0xFF6C63FF).withValues(alpha: .7 * fade),
+              const Color(0xFF7FD3EA).withValues(alpha: .9 * fade),
+              const Color(0x007FD3EA),
+            ],
+          ).createShader(Rect.fromLTWH(cx - 75, y - 13, 150, 26)),
+      );
+    }
+    // (가로 위치, 시작 지연, 물방울인지)
+    const particles = [
+      (-74.0, 0.0, true),
+      (70.0, .12, false),
+      (-46.0, .25, false),
+      (52.0, .35, true),
+    ];
+    for (final (dx, delay, drop) in particles) {
+      final p = ((sparkle - delay) / .6).clamp(0.0, 1.0);
+      if (p <= 0 || p >= 1) continue;
+      final pos = Offset(
+        cx + dx + 6 * math.sin(p * math.pi * 2),
+        bottom - 30 - 110 * Curves.easeOut.transform(p),
+      );
+      final a = math.sin(math.pi * p);
+      final paint = Paint()
+        ..color = (drop ? const Color(0xFF7FC4F0) : const Color(0xFFFFC94D))
+            .withValues(alpha: a);
+      if (drop) {
+        canvas.drawCircle(pos, 3.6, paint);
+        canvas.drawCircle(
+          pos.translate(-1, -1),
+          1.1,
+          Paint()..color = Colors.white.withValues(alpha: a),
+        );
+      } else {
+        final r = 5 + 2 * a; // 네 갈래 반짝임
+        final star = Path()
+          ..moveTo(pos.dx, pos.dy - r)
+          ..quadraticBezierTo(pos.dx, pos.dy, pos.dx + r, pos.dy)
+          ..quadraticBezierTo(pos.dx, pos.dy, pos.dx, pos.dy + r)
+          ..quadraticBezierTo(pos.dx, pos.dy, pos.dx - r, pos.dy)
+          ..quadraticBezierTo(pos.dx, pos.dy, pos.dx, pos.dy - r);
+        canvas.drawPath(star, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SplashScanPainter old) => true;
 }
 
 /// 화면 가운데에서 [fraction]만큼 커진 원 모양으로 자른다(1이면 화면 전체).
