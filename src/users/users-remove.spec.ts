@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { Inquiry } from '../inquiries/entities/inquiry.entity';
 import { CartItem } from '../cart/entities/cart-item.entity';
 import { Meal } from '../meals/entities/meal.entity';
 import { OrderItem } from '../orders/entities/order-item.entity';
@@ -24,7 +25,7 @@ describe('회원 탈퇴', () => {
 
     await expect(service.remove(7)).resolves.toEqual({ deleted: true });
     const names = deleted.map((d) => d.entity);
-    for (const e of [CartItem, Subscription, OrderItem, Order, Weight, Meal, RecordDay, User]) {
+    for (const e of [Inquiry, CartItem, Subscription, OrderItem, Order, Weight, Meal, RecordDay, User]) {
       expect(names).toContain(e.name);
     }
     // 주문 상품은 주문보다 먼저, 계정은 마지막에

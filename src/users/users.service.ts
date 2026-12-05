@@ -16,6 +16,7 @@ import { Order } from '../orders/entities/order.entity';
 import { RecordDay } from '../streak/entities/record-day.entity';
 import { Subscription } from '../subscriptions/entities/subscription.entity';
 import { Weight } from '../weights/entities/weight.entity';
+import { Inquiry } from '../inquiries/entities/inquiry.entity';
 import { hashPassword, verifyPassword } from '../auth/password';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -112,6 +113,8 @@ export class UsersService {
       await m.delete(PostComment, { userId: id });
       await m.delete(Notification, { userId: id });
       await m.delete(CrewReward, { userId: id });
+      // [보강·하우정] 1:1 문의 본문도 개인정보라 함께 지운다(예전엔 탈퇴 뒤에도 남음)
+      await m.delete(Inquiry, { userId: id });
       await m.delete(CartItem, { userId: id });
       await m.delete(Subscription, { userId: id });
       const orders = await m.find(Order, { where: { userId: id }, select: { id: true } });
