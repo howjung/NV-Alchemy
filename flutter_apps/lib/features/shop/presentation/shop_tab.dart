@@ -505,10 +505,11 @@ class _ShopTabState extends State<ShopTab> {
               style: _caption,
             ),
           ),
-          if (left.isNotEmpty)
-            Flexible(child: Text(left.join('·'), style: _caption)),
         ],
       ),
+      // 제목 옆에 두면 좁은 화면에서 단어 중간에 줄이 바뀌어서 아래 줄로 뺐다
+      if (left.isNotEmpty)
+        Text('아직 기록 안 한 끼니: ${left.join('·')}', style: _caption),
       Row(
         children: [
           Text(

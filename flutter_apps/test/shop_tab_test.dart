@@ -176,7 +176,7 @@ void main() {
     expect(find.text('${macros.carbs - 60}g 남음'), findsOneWidget);
     expect(find.text('${macros.protein - 20}g 남음'), findsOneWidget);
     expect(find.text('${macros.fat - 10}g 남음'), findsOneWidget);
-    expect(find.text('점심·저녁·간식'), findsOneWidget); // 아직 기록 안 한 끼니
+    expect(find.text('아직 기록 안 한 끼니: 점심·저녁·간식'), findsOneWidget); // 아직 기록 안 한 끼니
 
     // 서버에도 같은 목표를 보낸다
     final query = called('/shop/recommendations').single.queryParameters;
