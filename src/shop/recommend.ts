@@ -83,17 +83,17 @@ function judge(c: Candidate, eaten: Nutrients, goal: Goal) {
     // 영양 정보가 있으면 남은 칼로리 안에 들어오는지 본다
     if (c.calories <= Math.max(left.calories, 0)) {
       score += 3;
-      reason = `${c.calories}kcal라 오늘 남은 ${left.calories}kcal 안에 들어와요`;
+      reason = `${c.calories.toLocaleString('en-US')}kcal라 오늘 남은 ${left.calories.toLocaleString('en-US')}kcal 안에 들어와요`;
     }
   } else if (left.calories >= 500) {
     if (c.type === '밀키트') {
       score += 3;
-      reason = `오늘 ${left.calories}kcal가 남아 한 끼로 챙기기 좋은 밀키트예요`;
+      reason = `오늘 ${left.calories.toLocaleString('en-US')}kcal가 남아 한 끼로 챙기기 좋은 밀키트예요`;
     } else if (c.type === '식재료') score += 1;
   } else if (left.calories > 0) {
     if (c.type === '간식') {
       score += 3;
-      reason = `남은 칼로리가 ${left.calories}kcal라 가볍게 곁들이기 좋은 간식이에요`;
+      reason = `남은 칼로리가 ${left.calories.toLocaleString('en-US')}kcal라 가볍게 곁들이기 좋은 간식이에요`;
     } else if (c.type === '식재료') score += 1;
   } else if (c.type === '간식') {
     score += 1;

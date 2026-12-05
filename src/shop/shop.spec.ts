@@ -184,7 +184,7 @@ describe('쇼핑 추천', () => {
     expect(picks[0]).toEqual({ id: 1, reason: "오늘 단백질이 60g 부족해 이름에 '닭가슴살'이 들어간 상품을 골랐어요" });
     expect(ruleReason(list[3], zero, { calories: 2000 })).toBe("이름에 '그릭'이 들어간 상품을 골랐어요");
     for (const p of picks) expect(nutritionClaims(p.reason, byId.get(p.id)!)).toEqual([]);
-    expect(picks.find((p) => p.id === 2)?.reason).toBe('오늘 2000kcal가 남아 한 끼로 챙기기 좋은 밀키트예요');
+    expect(picks.find((p) => p.id === 2)?.reason).toBe('오늘 2,000kcal가 남아 한 끼로 챙기기 좋은 밀키트예요');
     // 한 종류가 몰리지 않게 처음엔 종류마다 2개까지
     expect(picks.slice(0, 3).map((p) => p.id).sort()).toEqual([1, 2, 3]);
   });
