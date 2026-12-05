@@ -1,0 +1,58 @@
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { ILike, Repository } from 'typeorm';
+import { Food } from './entities/food.entity';
+
+// 출처: 식품의약품안전처 음식 DB(2026-11-25). 전체 중 식단 관리에 쓸 32개만 추림. 자세한 기준은 docs/식품DB_발췌.csv
+// shortcut: 코드에 넣은 고정 목록이라 음식을 늘리려면 코드를 고쳐야 함. 100개를 넘으면 CSV 가져오기 스크립트로 교체
+const SEED = [
+  { name: '김치찌개', unit: 'g', calories: 61, carbs: 2.98, protein: 3.77, fat: 3.75 },
+  { name: '된장찌개', unit: 'g', calories: 46, carbs: 4.44, protein: 3.38, fat: 1.63 },
+  { name: '부대찌개', unit: 'g', calories: 123, carbs: 10.27, protein: 5.86, fat: 6.49 },
+  { name: '비빔밥', unit: 'g', calories: 142, carbs: 18.84, protein: 6.86, fat: 4.32 },
+  { name: '김밥', unit: 'g', calories: 140, carbs: 19.98, protein: 4.84, fat: 4.55 },
+  { name: '라면', unit: 'g', calories: 82, carbs: 13.65, protein: 1.72, fat: 2.28 },
+  { name: '떡볶이', unit: 'g', calories: 144, carbs: 25.96, protein: 3.51, fat: 2.96 },
+  { name: '제육볶음', unit: 'ml', calories: 151, carbs: 5.73, protein: 12.20, fat: 8.39 },
+  { name: '삼겹살구이', unit: 'g', calories: 467, carbs: 0.35, protein: 22.56, fat: 41.69 },
+  { name: '잡곡밥', unit: 'g', calories: 146, carbs: 29.33, protein: 5.30, fat: 0.87 },
+  { name: '미역국', unit: 'g', calories: 12, carbs: 0.87, protein: 0.65, fat: 0.61 },
+  { name: '볶음밥', unit: 'g', calories: 183, carbs: 33.97, protein: 5.56, fat: 2.76 },
+  { name: '칼국수', unit: 'g', calories: 77, carbs: 14.90, protein: 3.30, fat: 0.49 },
+  { name: '짜장면', unit: 'ml', calories: 153, carbs: 29.14, protein: 5.30, fat: 2.57 },
+  { name: '짬뽕', unit: 'g', calories: 58, carbs: 8.26, protein: 2.79, fat: 1.54 },
+  { name: '삼계탕', unit: 'g', calories: 101, carbs: 3.84, protein: 10.68, fat: 4.80 },
+  { name: '갈비탕', unit: 'g', calories: 54, carbs: 0.40, protein: 8.51, fat: 2.06 },
+  { name: '순대', unit: 'g', calories: 187, carbs: 35.73, protein: 2.75, fat: 3.64 },
+  { name: '밥', unit: 'g', calories: 166, carbs: 37.33, protein: 3.36, fat: 0.32 },
+  { name: '샐러드', unit: 'g', calories: 145, carbs: 5.10, protein: 1.16, fat: 13.35 },
+  { name: '삶은 달걀', unit: 'g', calories: 150, carbs: 0.63, protein: 12.80, fat: 10.65 },
+  { name: '계란 프라이', unit: 'g', calories: 208, carbs: 5.15, protein: 15.73, fat: 13.78 },
+  { name: '계란말이', unit: 'g', calories: 193, carbs: 1.45, protein: 17.21, fat: 13.21 },
+  { name: '계란찜', unit: 'ml', calories: 119, carbs: 1.66, protein: 11.10, fat: 7.01 },
+  { name: '찐 고구마', unit: 'g', calories: 139, carbs: 32.47, protein: 1.67, fat: 0.24 },
+  { name: '삶은 밤고구마', unit: 'g', calories: 132, carbs: 30.17, protein: 2.45, fat: 0.12 },
+  { name: '현미밥', unit: 'g', calories: 172, carbs: 38.90, protein: 3.10, fat: 0.47 },
+  { name: '연어구이', unit: 'g', calories: 234, carbs: 0.20, protein: 24.78, fat: 14.94 },
+  { name: '두부부침', unit: 'g', calories: 140, carbs: 2.07, protein: 10.92, fat: 9.77 },
+  { name: '닭가슴살 샐러드', unit: 'g', calories: 135, carbs: 5.36, protein: 7.17, fat: 9.49 },
+  { name: '양상추 샐러드', unit: 'ml', calories: 78, carbs: 4.84, protein: 1.10, fat: 6.29 },
+  { name: '브로콜리무침', unit: 'ml', calories: 32, carbs: 7.01, protein: 1.60, fat: 0.25 },
+];
+
+@Injectable()
+export class FoodsService implements OnModuleInit {
+  constructor(@InjectRepository(Food) private foods: Repository<Food>) {}
+
+  // 서버가 켜질 때 한 번 실행. 테이블이 비어 있을 때만 넣는다(NoticesService와 같은 방식)
+  async onModuleInit() {
+    if ((await this.foods.count()) === 0) {
+      await this.foods.save(SEED);
+    }
+  }
+
+  // 이름에 검색어가 들어간 음식(영문 대소문자 무시). 검색어가 없으면 이름순 앞 20개
+  search(q: string) {
+    return this.foods.find({ where: { name: ILike(`%${q}%`) }, order: { name: 'ASC' }, take: 20 });
+  }
+}

@@ -1,0 +1,82 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:capstone/core/api/auth_api.dart';
+import 'package:capstone/core/state/user_data.dart';
+
+http.Response _json(Object body, [int status = 200]) =>
+    http.Response.bytes(utf8.encode(jsonEncode(body)), status);
+
+void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    resetUserData();
+    await logout();
+  });
+
+  Future<String?> token() async =>
+      (await SharedPreferences.getInstance()).getString(tokenKey);
+
+  test(
+    'sign up saves token, converts values, does not sign up twice',
+    () async {
+      final calls = <String>[];
+      var failPatch = true;
+      apiClient = MockClient((request) async {
+        calls.add('${request.method} ${request.url.path}');
+        if (request.method == 'POST') return _json({'accessToken': 't'}, 201);
+        expect(request.headers['Authorization'], 'Bearer t');
+        expect(jsonDecode(request.body)['gender'], '여');
+        expect(jsonDecode(request.body)['birthDate'], '2001-03-05');
+        if (failPatch) return _json({'message': '실패'}, 500);
+        return _json({'email': 'a@b.com', 'nickname': '테스터', 'gender': '여'});
+      });
+      Future<void> run() => signUp(
+        (email: 'a@b.com', password: 'abcd1234'),
+        nickname: '테스터',
+        male: false,
+        birthday: DateTime(2001, 3, 5),
+      );
+      await expectLater(run(), throwsA(isA<ApiException>()));
+      failPatch = false;
+      await run();
+      expect(calls, [
+        'POST /auth/signup',
+        'PATCH /users/me',
+        'PATCH /users/me',
+      ]);
+      expect(await token(), 't');
+      expect(userProfile['gender'], '여성');
+      expect(userProfile['email'], 'a@b.com');
+    },
+  );
+
+  test('server messages are shown, list or text', () async {
+    for (final message in [
+      '틀렸어요',
+      ['틀렸어요', '둘째'],
+    ]) {
+      apiClient = MockClient((_) async => _json({'message': message}, 400));
+      await expectLater(
+        login((email: 'a@b.com', password: 'x')),
+        throwsA(
+          isA<ApiException>().having((e) => e.message, 'message', '틀렸어요'),
+        ),
+      );
+    }
+    expect(await token(), isNull);
+  });
+
+  test('failed account deletion keeps the token', () async {
+    SharedPreferences.setMockInitialValues({tokenKey: 't'});
+    apiClient = MockClient((_) async => throw http.ClientException('down'));
+    await expectLater(deleteAccount(), throwsA(isA<ApiException>()));
+    expect(await token(), 't');
+    apiClient = MockClient((_) async => _json({'deleted': true}));
+    await deleteAccount();
+    expect(await token(), isNull);
+  });
+}

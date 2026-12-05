@@ -1,0 +1,144 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/api/auth_api.dart';
+import '../../../core/theme/app_theme.dart';
+
+// 쇼핑 탭·장바구니·결제·주문 내역 화면이 같이 쓰는 모양과 도움 함수.
+
+const shopGreen = AppTheme.primary;
+const shopMuted = AppTheme.muted;
+const shopAi = Color(0xFF5146D9);
+const shopBold = TextStyle(fontWeight: FontWeight.w700);
+const shopCaption = TextStyle(color: AppTheme.muted, fontSize: 12);
+
+String comma(num value) => value.round().toString().replaceAllMapped(
+  RegExp(r'\B(?=(\d{3})+(?!\d))'),
+  (_) => ',',
+);
+
+String won(int value) => '${comma(value)}원';
+
+/// 서버 오류를 화면에 보여 줄 문장으로.
+String errorText(Object e, String fallback) => switch (e) {
+  ApiException(status: 401) => '로그인이 만료됐어요. 다시 로그인해 주세요.',
+  ApiException(:final message) => message,
+  _ => fallback,
+};
+
+/// 흰 둥근 상자(예전 쇼핑 탭과 같은 모양).
+Widget shopPanel(List<Widget> children) => Container(
+  width: double.infinity,
+  padding: const EdgeInsets.all(14),
+  decoration: BoxDecoration(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(20),
+  ),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: children,
+  ),
+);
+
+/// 모든 결제 화면에 붙이는 "모의 결제" 안내.
+class MockPaymentNotice extends StatelessWidget {
+  const MockPaymentNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF4D6),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: const Text(
+      '모의 결제 · 실제로 돈이 빠져나가지 않아요',
+      style: TextStyle(
+        color: Color(0xFF7A5600),
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
+
+/// 수량 − / + (1~99).
+class QuantityStepper extends StatelessWidget {
+  const QuantityStepper({
+    required this.quantity,
+    required this.onChanged,
+    super.key,
+  });
+  final int quantity;
+  final ValueChanged<int>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: '수량 줄이기',
+        onPressed: onChanged != null && quantity > 1
+            ? () => onChanged!(quantity - 1)
+            : null,
+        icon: const Icon(Icons.remove, size: 18),
+      ),
+      Text('$quantity', style: shopBold),
+      IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: '수량 늘리기',
+        onPressed: onChanged != null && quantity < 99
+            ? () => onChanged!(quantity + 1)
+            : null,
+        icon: const Icon(Icons.add, size: 18),
+      ),
+    ],
+  );
+}
+
+/// 쇼핑 하위 화면(장바구니·결제·주문 내역)의 공통 뼈대. 하단 탭바 없이 전체 화면으로 열린다.
+class ShopPage extends StatelessWidget {
+  const ShopPage({
+    required this.title,
+    required this.body,
+    this.bottom,
+    super.key,
+  });
+  final String title;
+  final Widget body;
+  final Widget? bottom;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppTheme.background,
+    appBar: AppBar(
+      title: Text(title),
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+    ),
+    body: SafeArea(
+      top: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 402),
+          child: body,
+        ),
+      ),
+    ),
+    bottomNavigationBar: bottom == null
+        ? null
+        : SafeArea(
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 402),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: bottom,
+                ),
+              ),
+            ),
+          ),
+  );
+}

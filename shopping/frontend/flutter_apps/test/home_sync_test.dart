@@ -1,0 +1,727 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:capstone/core/api/auth_api.dart';
+import 'package:capstone/core/api/record_api.dart';
+import 'package:capstone/core/state/body_metrics.dart';
+import 'package:capstone/core/state/user_data.dart';
+import 'package:capstone/features/home/presentation/home_hero_state.dart';
+import 'package:capstone/features/home/presentation/home_meal_sheet.dart';
+import 'package:capstone/features/home/presentation/home_screens.dart';
+import 'package:capstone/features/profile/presentation/profile_tab.dart';
+import 'package:capstone/features/social/presentation/post_photo.dart';
+import 'package:capstone/features/social/presentation/social_tab.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+String _day(DateTime date) => date.toIso8601String().substring(0, 10);
+
+Streak _streak({
+  int days = 0,
+  bool recordedToday = false,
+  int missed = 0,
+  int? next = 3,
+}) => (
+  days: days,
+  recordedToday: recordedToday,
+  broken: missed > 0,
+  missedDays: missed,
+  nextMilestone: next,
+);
+
+class _FakeServer {
+  final calls = <String>[];
+  final meals = <Map<String, Object?>>[];
+  var down = false;
+  Map<String, String>? tipQuery;
+  String? foodQuery;
+  final notifications = <Map<String, Object?>>[];
+  final posts = <Map<String, Object?>>[];
+  Map<String, Object?> streak = {
+    'days': 0,
+    'recordedToday': false,
+    'broken': true,
+    'missedDays': 2,
+    'nextMilestone': 3,
+  };
+
+  MockClient get client => MockClient((request) async {
+    final path = request.url.path;
+    calls.add('${request.method} $path');
+    Object body = <Object>[];
+    if (down) return _json({'message': '서버 점검 중이에요'}, 503);
+    if (path == '/auth/login') return _json({'accessToken': 't'}, 201);
+    if (path == '/users/me') {
+      return _json({'email': 'a@b.com', 'nickname': '테스터'});
+    }
+    if (path == '/streak') body = streak;
+    // 서버처럼 기록한 날 수 × 5P
+    if (path == '/points') {
+      body = {
+        'balance': meals.isEmpty ? 0 : 5,
+        'history': [
+          if (meals.isNotEmpty)
+            {
+              'date': meals.first['recordedDate'],
+              'amount': 5,
+              'reason': '식단 기록',
+            },
+        ],
+      };
+    }
+    if (path == '/ai/tip') {
+      tipQuery = request.url.queryParameters;
+      body = {
+        'title': meals.isEmpty ? '오늘 식단을 기록해 보세요' : '단백질이 70g 부족해요',
+        'body': '계란이나 두부를 더해 보세요',
+        'source': 'rule',
+      };
+    }
+    if (path == '/foods') {
+      foodQuery = request.url.queryParameters['q'];
+      body = [
+        {
+          'name': '김치찌개',
+          'unit': 'g',
+          'calories': 61,
+          'carbs': 2.98,
+          'protein': 3.77,
+          'fat': 3.75,
+        },
+      ];
+    }
+    if (path == '/posts' && request.method == 'GET') body = posts;
+    if (path == '/posts' && request.method == 'POST') {
+      final row = {
+        ...jsonDecode(request.body) as Map<String, Object?>,
+        'id': 10 + posts.length,
+        'author': '테스터',
+        'mine': true,
+        'likes': 0,
+        'liked': false,
+        'commentCount': 0,
+        'hasPhoto': false,
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+      };
+      posts.insert(0, row);
+      return _json(row, 201);
+    }
+    if (RegExp(r'^/posts/\d+/photo$').hasMatch(path)) body = {};
+    if (RegExp(r'^/posts/\d+/like$').hasMatch(path)) {
+      body = {'liked': true, 'likes': 1};
+    }
+    if (path.startsWith('/posts/') && path.endsWith('/comments')) {
+      if (request.method == 'POST') {
+        return _json({
+          ...jsonDecode(request.body) as Map<String, Object?>,
+          'author': '테스터',
+        }, 201);
+      }
+      body = [
+        {'author': '다른사람', 'text': '맛있어 보여요'},
+      ];
+    }
+    if (path == '/notifications' && request.method == 'GET') {
+      body = notifications;
+    }
+    if (request.method == 'DELETE' && path.startsWith('/notifications/')) {
+      notifications.removeWhere((n) => '/notifications/${n['id']}' == path);
+      body = <String, Object?>{};
+    }
+    if (path == '/notifications/read') {
+      for (final n in notifications) {
+        n['isRead'] = true;
+      }
+      body = <String, Object?>{};
+    }
+    if (path == '/meals' && request.method == 'GET') body = meals;
+    if (path == '/meals' && request.method == 'POST') {
+      final meal = {
+        ...jsonDecode(request.body) as Map<String, Object?>,
+        'id': 9,
+      };
+      meals.add(meal);
+      streak = {
+        'days': 1,
+        'recordedToday': true,
+        'broken': false,
+        'missedDays': 0,
+        'nextMilestone': 3,
+      };
+      body = meal;
+    }
+    if (request.method == 'DELETE') body = {'ok': true};
+    return _json(body);
+  });
+
+  static http.Response _json(Object body, [int status = 200]) =>
+      http.Response.bytes(utf8.encode(jsonEncode(body)), status);
+}
+
+Future<_FakeServer> _signIn(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(402, 874);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final server = _FakeServer();
+  apiClient = server.client;
+  await login((email: 'a@b.com', password: 'abcd1234'));
+  server.calls.clear();
+  return server;
+}
+
+Future<void> _openHome(WidgetTester tester) async {
+  await tester.pumpWidget(const MaterialApp(home: MainShell()));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    resetUserData();
+    await logout();
+  });
+
+  test('today is the Korean date', () {
+    expect(todayKst(DateTime.utc(2026, 11, 26, 15)), DateTime(2026, 11, 27));
+    expect(
+      todayKst(DateTime.utc(2026, 11, 26, 14, 59)),
+      DateTime(2026, 11, 26),
+    );
+  });
+
+  test('hero follows the streak', () {
+    for (final (missed, stage) in [(1, 1), (2, 2), (3, 3), (10, 3)]) {
+      expect(
+        heroLook(_streak(missed: missed)).mascot,
+        endsWith('missed$stage.svg'),
+      );
+    }
+    final before = heroLook(_streak(days: 6, next: 7));
+    expect(before.title, '오늘도 기록하면 7일이에요');
+    expect(before.subtitle, '금빛 테두리까지 1일 남았어요');
+    final mealOnly = heroLook(_streak(days: 7, recordedToday: true, next: 14));
+    expect(mealOnly.title, mealOnlyTitle);
+    expect(mealOnly.mascot, endsWith('home_mascot_gold.svg'));
+    expect(
+      heroLook(
+        _streak(days: 7, recordedToday: true, next: 14),
+        weightToday: true,
+      ).mascot,
+      endsWith('home_mascot_done_gold.svg'),
+    );
+    expect(heroLook(_streak()).caption, '첫 기록을 기다리고 있어요');
+  });
+
+  test('week record marks recorded days and today', () {
+    final today = DateTime(2026, 11, 27); // 금요일
+    HomeMeal meal(String kcal) =>
+        (type: '아침', values: ['밥', kcal, '0', '0', '0']);
+    final week = weekRecord(today, {
+      DateTime(2026, 11, 23): {'아침': meal('300')}, // 월
+      DateTime(2026, 11, 25): {'아침': meal('500')}, // 수
+      DateTime(2026, 11, 20): {'아침': meal('900')}, // 지난주
+    });
+    expect(week.days, [true, false, true, false, null, false, false]);
+    expect(week.averageCalories, 400);
+    expect(weekRecord(today, {}).averageCalories, isNull);
+    expect(
+      recentWeights({
+        for (var d = 1; d <= 9; d++) DateTime(2026, 11, d): 70.0 + d,
+      }),
+      [73, 74, 75, 76, 77, 78, 79],
+    );
+  });
+
+  test('weight trend uses only records inside the period', () {
+    final end = DateTime(2026, 11, 27);
+    final start = DateTime(2026, 11, 21);
+    final trend = weightTrend(
+      {
+        DateTime(2026, 11, 20): 90, // 기간 전
+        DateTime(2026, 11, 21): 74,
+        DateTime(2026, 11, 24): 72,
+        DateTime(2026, 11, 27): 71,
+        DateTime(2026, 11, 28): 100, // 미래
+      },
+      start,
+      end,
+    )!;
+    expect(trend.points.map((p) => p.$1), [0, .5, 1]);
+    expect((trend.top, trend.bottom), (74, 71));
+    expect(trend.change, -3);
+    expect(trend.average, 72.3);
+    expect(weightTrend({end: 70}, start, end), isNull);
+  });
+
+  testWidgets('frozen popup shows once, saving a meal melts the hero', (
+    tester,
+  ) async {
+    final server = await _signIn(tester);
+    await _openHome(tester);
+    expect(find.text('물방울이 얼었어요'), findsOneWidget);
+    await tester.tap(find.text('기록하러 가기'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('얼음이 차오르고 있어요'), findsOneWidget);
+    await tester.tap(find.text('아침'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '샐러드');
+    await tester.pump();
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+
+    expect(server.calls, containsAllInOrder(['POST /meals', 'GET /streak']));
+    expect(server.meals.single['recordedDate'], _day(todayKst()));
+    expect(find.textContaining(mealOnlyTitle), findsOneWidget);
+    // AI 한마디는 저장 뒤 다시 받아 오고, 하루 목표를 함께 보낸다.
+    expect(find.text('단백질이 70g 부족해요'), findsOneWidget);
+    expect(server.tipQuery?.keys, containsAll(['calories', 'protein']));
+    expect(find.text('1 / 4끼'), findsOneWidget);
+    // 하루 첫 식단에 5P가 쌓이고 홈 칩에 바로 보인다.
+    expect(find.text('5P'), findsOneWidget);
+  });
+
+  testWidgets('picking a food from the DB fills the meal fields', (
+    tester,
+  ) async {
+    final server = await _signIn(tester);
+    await _openHome(tester);
+    await tester.tap(find.text('기록하러 가기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('아침'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('음식 DB에서 찾기'));
+    await tester.pumpAndSettle();
+    expect(server.foodQuery, '');
+    // 먹은 양 200g이면 100g당 값의 두 배(61 -> 122)
+    await tester.enterText(find.widgetWithText(TextField, '100'), '200');
+    await tester.pump();
+    expect(find.textContaining('200g · 122kcal'), findsOneWidget);
+    await tester.tap(find.text('김치찌개'));
+    await tester.pumpAndSettle();
+
+    final fields = [
+      for (final field in tester.widgetList<TextField>(find.byType(TextField)))
+        field.controller!.text,
+    ];
+    expect(fields, containsAllInOrder(['김치찌개', '122', '6', '8', '8']));
+  });
+
+  testWidgets(
+    'records tab AI recommendation uses the server tip and my numbers',
+    (tester) async {
+      tester.view.physicalSize = const Size(402, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final server = await _signIn(tester);
+      (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
+      await _openHome(tester);
+      await tester.tap(find.text('기록'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('오늘 남은 영양소로 식단 추천 받기'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('GET /ai/tip'));
+      expect(find.text('오늘 식단을 기록해 보세요'), findsOneWidget); // 서버 문장
+      // 아직 먹은 것이 없으니 남은 칼로리가 하루 목표 그대로다.
+      expect(find.text('${thousands(calorieGoal)} kcal'), findsOneWidget);
+    },
+  );
+
+  group('pinned headers', () {
+    Future<void> signedInHome(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _signIn(tester);
+      (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
+      await _openHome(tester);
+    }
+
+    testWidgets('home header stays on top after scrolling', (tester) async {
+      await signedInHome(tester);
+      final before = tester.getTopLeft(find.byTooltip('알림')).dy;
+
+      await tester.drag(find.text('오늘 식단 기록'), const Offset(0, -600));
+      await tester.pumpAndSettle();
+
+      expect(tester.getTopLeft(find.byTooltip('알림')).dy, before);
+    });
+
+    testWidgets('records title and week stay on top after scrolling', (
+      tester,
+    ) async {
+      await signedInHome(tester);
+      await tester.tap(find.text('기록'));
+      await tester.pumpAndSettle();
+      final before = tester.getTopLeft(find.byTooltip('날짜 선택')).dy;
+
+      await tester.drag(find.text('아침').last, const Offset(0, -600));
+      await tester.pumpAndSettle();
+
+      expect(tester.getTopLeft(find.byTooltip('날짜 선택')).dy, before);
+      expect(find.byTooltip('다음 주'), findsOneWidget);
+    });
+  });
+
+  group('social posts', () {
+    Map<String, Object?> post(int id, String author, {required bool mine}) => {
+      'id': id,
+      'author': author,
+      'mine': mine,
+      'caption': '$author의 점심',
+      'meal': '점심',
+      'visibility': '공개',
+      'crew': false,
+      'likes': 3,
+      'liked': false,
+      'commentCount': 4,
+      'hasPhoto': false,
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+    };
+
+    Future<_FakeServer> openSocial(
+      WidgetTester tester,
+      List<Map<String, Object?>> rows,
+    ) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final server = await _signIn(tester);
+      server.posts.addAll(rows);
+      (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
+      await tester.pumpWidget(
+        const MaterialApp(home: MainShell(initialSocialView: SocialView.feed)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('소셜'));
+      await tester.pumpAndSettle();
+      return server;
+    }
+
+    Finder tiles() => find.bySemanticsLabel('식단 게시물 보기');
+
+    testWidgets('the feed shows server posts instead of the samples', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await openSocial(tester, [
+        post(1, '테스터', mine: true),
+        post(2, '다른사람', mine: false),
+      ]);
+
+      expect(tiles(), findsNWidgets(2)); // 예시 15장은 보이지 않는다
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'liking and commenting on someone else\'s post hits the server',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final server = await openSocial(tester, [post(2, '다른사람', mine: false)]);
+
+        await tester.tap(tiles().first);
+        await tester.pumpAndSettle();
+        expect(find.text('다른사람'), findsWidgets); // 작성자 이름
+        expect(server.calls, contains('GET /posts/2/comments'));
+
+        await tester.tap(find.bySemanticsLabel(RegExp('^좋아요')).first);
+        await tester.pumpAndSettle();
+        expect(server.calls, contains('POST /posts/2/like'));
+        semantics.dispose();
+      },
+    );
+
+    testWidgets('the comment count comes from the server before opening', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await openSocial(tester, [post(2, '다른사람', mine: false)]);
+
+      await tester.tap(tiles().first);
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('댓글 보기, 1'),
+        findsOneWidget,
+      ); // 목록을 받으면 서버 목록 수
+      semantics.dispose();
+    });
+
+    testWidgets('a photo is uploaded after the post is created', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final server = await openSocial(tester, []);
+      pickPostPhoto = (_) async => base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      );
+
+      await tester.tap(find.byTooltip('게시물 올리기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('사진 추가'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('앨범에서 고르기'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '사진 점심');
+      await tester.pump();
+      await tester.tap(find.text('업로드'));
+      await tester.pumpAndSettle();
+
+      expect(
+        server.calls,
+        containsAllInOrder(['POST /posts', 'PUT /posts/10/photo']),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('uploading a post saves it on the server', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final server = await openSocial(tester, []);
+      expect(tiles(), findsNothing);
+
+      await tester.tap(find.byTooltip('게시물 올리기'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '오늘 점심');
+      await tester.pump();
+      await tester.tap(find.text('업로드'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('POST /posts'));
+      expect(server.posts.single['caption'], '오늘 점심');
+      expect(tiles(), findsOneWidget);
+      semantics.dispose();
+    });
+  });
+
+  group('notifications', () {
+    Map<String, Object?> note(int id, String title, {bool isRead = false}) => {
+      'id': id,
+      'title': title,
+      'body': '오늘 아침 식단을 기록했어요',
+      // 한국 시간 오늘 낮 12시 = UTC 03:00
+      'createdAt': '${_day(todayKst())}T03:00:00.000Z',
+      'isRead': isRead,
+    };
+
+    Future<_FakeServer> openAlerts(
+      WidgetTester tester,
+      List<Map<String, Object?>> rows,
+    ) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final server = await _signIn(tester);
+      server.notifications.addAll(rows);
+      // 끊김 팝업이 알림 아이콘을 덮지 않게 이미 본 것으로 둔다.
+      (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
+      await _openHome(tester);
+      await tester.tap(find.byTooltip('알림'));
+      await tester.pumpAndSettle();
+      return server;
+    }
+
+    testWidgets('shows the server notifications grouped by day', (
+      tester,
+    ) async {
+      await openAlerts(tester, [note(1, '식단 기록으로 5P를 받았어요')]);
+
+      expect(find.text('오늘'), findsOneWidget);
+      expect(find.text('식단 기록으로 5P를 받았어요'), findsOneWidget);
+      expect(find.text('오후 12:00'), findsOneWidget);
+      // 예시 알림은 보이지 않는다.
+      expect(find.text('기록이 끊겨 물방울이 얼었어요'), findsNothing);
+    });
+
+    testWidgets('swiping deletes it on the server too', (tester) async {
+      final server = await openAlerts(tester, [note(1, '식단 기록으로 5P를 받았어요')]);
+
+      await tester.drag(find.text('식단 기록으로 5P를 받았어요'), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('DELETE /notifications/1'));
+      expect(server.notifications, isEmpty);
+      expect(find.text('아직 알림이 없어요'), findsOneWidget);
+    });
+
+    testWidgets('"모두 읽음" marks them read on the server', (tester) async {
+      final server = await openAlerts(tester, [note(1, '식단 기록으로 5P를 받았어요')]);
+
+      await tester.tap(find.text('모두 읽음'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('PATCH /notifications/read'));
+      expect(server.notifications.single['isRead'], true);
+    });
+
+    testWidgets('the home bell dot follows unread server notifications', (
+      tester,
+    ) async {
+      final server = await _signIn(tester);
+      server.notifications.add(note(1, '식단 기록으로 5P를 받았어요', isRead: true));
+      await _openHome(tester);
+
+      expect(unreadNotifier.value, false); // 모두 읽은 상태
+
+      server.notifications.add(note(2, '3일 연속 기록!'));
+      await refreshUnread();
+      expect(unreadNotifier.value, true);
+    });
+  });
+
+  group('photo analysis', () {
+    final original = photoToMealValues;
+    tearDown(() => photoToMealValues = original);
+
+    Future<void> openPhotoChoice(WidgetTester tester) async {
+      await _signIn(tester);
+      await _openHome(tester);
+      await tester.tap(find.text('기록하러 가기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('아침'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('사진'));
+      await tester.pumpAndSettle();
+    }
+
+    List<String> fields(WidgetTester tester) => [
+      for (final field in tester.widgetList<TextField>(find.byType(TextField)))
+        field.controller!.text,
+    ];
+
+    testWidgets('a photo fills the five fields as an estimate', (tester) async {
+      bool? asked;
+      photoToMealValues = (camera) async {
+        asked = camera;
+        return ['김치찌개', '350', '30', '15', '18'];
+      };
+      await openPhotoChoice(tester);
+      await tester.tap(find.text('앨범에서 고르기'));
+      await tester.pumpAndSettle();
+
+      expect(asked, false);
+      expect(
+        fields(tester),
+        containsAllInOrder(['김치찌개', '350', '30', '15', '18']),
+      );
+      expect(find.text('AI 추정치예요. 맞는지 확인하고 고쳐 주세요.'), findsOneWidget);
+    });
+
+    testWidgets('a failed analysis keeps the fields and says why', (
+      tester,
+    ) async {
+      photoToMealValues = (_) async =>
+          throw const ApiException('음식을 알아보지 못했어요. 직접 입력해 주세요.', 422);
+      await openPhotoChoice(tester);
+      await tester.tap(find.text('사진 찍기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('음식을 알아보지 못했어요. 직접 입력해 주세요.'), findsOneWidget);
+      expect(fields(tester).first, '');
+    });
+
+    test(
+      'analyzeFoodPhoto sends the file as multipart under name image',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('food');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final file = File('${dir.path}/food.jpg')..writeAsBytesSync([1, 2, 3]);
+        http.Request? sent;
+        apiClient = MockClient((request) async {
+          sent = request;
+          return http.Response(
+            jsonEncode({
+              'foodName': '김치찌개',
+              'calories': 350,
+              'carbs': 30,
+              'protein': 15,
+              'fat': 18,
+            }),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+
+        final values = await analyzeFoodPhoto(file.path);
+
+        expect(values, ['김치찌개', '350', '30', '15', '18']);
+        expect(sent!.method, 'POST');
+        expect(sent!.url.path, '/ai/food');
+        expect(
+          sent!.headers['content-type'],
+          startsWith('multipart/form-data'),
+        );
+        final body = latin1.decode(sent!.bodyBytes).toLowerCase();
+        expect(body, contains('name="image"'));
+        expect(body, contains('filename="food.jpg"'));
+        // 종류(JPG/PNG)는 서버가 파일 내용으로 판별하므로 Content-Type은 확인하지 않는다.
+      },
+    );
+  });
+
+  testWidgets('popup is not repeated while the streak stays broken', (
+    tester,
+  ) async {
+    await _signIn(tester);
+    (await SharedPreferences.getInstance()).setBool(frozenNoticeKey, true);
+    await _openHome(tester);
+    expect(find.text('물방울이 얼었어요'), findsNothing);
+  });
+
+  testWidgets('load failure offers a retry', (tester) async {
+    final server = await _signIn(tester);
+    server
+      ..down = true
+      ..streak = {'days': 3, 'recordedToday': false, 'broken': false};
+    await _openHome(tester);
+    expect(find.text('서버 점검 중이에요'), findsOneWidget);
+    expect(find.text('연속 기록을 불러오지 못했어요'), findsOneWidget);
+
+    server.down = false;
+    await tester.tap(find.text('다시 시도'));
+    await tester.pumpAndSettle();
+    expect(find.text('연속으로 기록 중'), findsOneWidget);
+    expect(find.text('다시 시도'), findsNothing);
+  });
+
+  testWidgets('deleting a meal removes every record of that slot', (
+    tester,
+  ) async {
+    final server = await _signIn(tester);
+    server.streak = {'days': 1, 'recordedToday': true, 'broken': false};
+    for (final id in [1, 2]) {
+      server.meals.add({
+        'id': id,
+        'mealType': '아침',
+        'foodName': '죽 $id',
+        'calories': 100,
+        'carbs': 1.4,
+        'protein': 1,
+        'fat': 1,
+        'recordedDate': _day(todayKst()),
+      });
+    }
+    await _openHome(tester);
+    await tester.tap(find.text('기록'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('죽 2'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('식단 삭제'));
+    await tester.tap(find.text('식단 삭제'));
+    await tester.pumpAndSettle();
+    if (find.text('삭제').evaluate().isNotEmpty) {
+      await tester.tap(find.text('삭제'));
+      await tester.pumpAndSettle();
+    }
+    expect(server.calls.where((c) => c.startsWith('DELETE')), [
+      'DELETE /meals/2',
+      'DELETE /meals/1',
+    ]);
+    expect(find.text('죽 1'), findsNothing);
+    expect(find.text('죽 2'), findsNothing);
+  });
+}
