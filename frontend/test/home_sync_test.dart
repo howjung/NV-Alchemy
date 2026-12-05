@@ -102,6 +102,19 @@ class _FakeServer {
         'source': 'rule',
       };
     }
+    if (path == '/shop/recommendations') {
+      final product = {
+        'id': 3,
+        'name': '서버 추천 샐러드',
+        'type': '샐러드',
+        'price': 5900,
+        'seller': '컬리',
+        'productUrl': 'https://example.com/3',
+      };
+      body = [
+        {'product': product, 'reason': '단백질이 부족해서 골랐어요'},
+      ];
+    }
     if (path == '/foods') {
       foodQuery = request.url.queryParameters['q'];
       body = [
@@ -415,6 +428,11 @@ void main() {
       expect(find.text('오늘 식단을 기록해 보세요'), findsOneWidget); // 서버 문장
       // 아직 먹은 것이 없으니 남은 칼로리가 하루 목표 그대로다.
       expect(find.text('${thousands(calorieGoal)} kcal'), findsOneWidget);
+      // 상품은 쇼핑탭과 같은 추천 API에서 온다(고정 예시 상품이 아님)
+      expect(server.calls, contains('GET /shop/recommendations'));
+      expect(find.text('서버 추천 샐러드'), findsOneWidget);
+      expect(find.text('단백질이 부족해서 골랐어요'), findsOneWidget);
+      expect(find.textContaining('곤약밥'), findsNothing);
     },
   );
 

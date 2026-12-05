@@ -1115,7 +1115,8 @@ class _DashboardDetails extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '섭취  · 목표 ${MaterialLocalizations.of(context).formatDecimal(calorieGoal)} kcal',
+                  // [보강·하우정] 비어 있던 섭취량 숫자를 채운다(큰 숫자는 남은 칼로리)
+                  '섭취 ${MaterialLocalizations.of(context).formatDecimal(_total(1))} · 목표 ${MaterialLocalizations.of(context).formatDecimal(calorieGoal)} kcal',
                   style: TextStyle(color: AppTheme.muted, fontSize: 12),
                 ),
               ],
@@ -1128,7 +1129,7 @@ class _DashboardDetails extends StatelessWidget {
             Expanded(
               child: _Macro(
                 label: '탄수화물',
-                value: ' / ${macroGoals.carbs}g',
+                value: '${_total(2)} / ${macroGoals.carbs}g',
                 progress: (_total(2) / macroGoals.carbs).clamp(0.0, 1.0),
               ),
             ),
@@ -1136,7 +1137,7 @@ class _DashboardDetails extends StatelessWidget {
             Expanded(
               child: _Macro(
                 label: '단백질',
-                value: ' / ${macroGoals.protein}g',
+                value: '${_total(3)} / ${macroGoals.protein}g',
                 progress: (_total(3) / macroGoals.protein).clamp(0.0, 1.0),
               ),
             ),
@@ -1144,7 +1145,7 @@ class _DashboardDetails extends StatelessWidget {
             Expanded(
               child: _Macro(
                 label: '지방',
-                value: ' / ${macroGoals.fat}g',
+                value: '${_total(4)} / ${macroGoals.fat}g',
                 progress: (_total(4) / macroGoals.fat).clamp(0.0, 1.0),
               ),
             ),
