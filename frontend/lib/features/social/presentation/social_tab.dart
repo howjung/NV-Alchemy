@@ -580,6 +580,8 @@ class _SocialTabState extends State<SocialTab> {
           if (mounted) showAppToast(context, '신청을 취소했어요.');
         } else {
           await applyCrewRecord(crew.id); // 사유 문구는 서버가 준다
+          // [보강·하우정] 신청이 됐는지 알려 준다(예전엔 버튼 글자만 바뀜)
+          if (mounted) showAppToast(context, '가입을 신청했어요.');
         }
         await Future.wait([_loadCrew(), _loadExplore()]);
       } on ApiException catch (e) {
@@ -1075,8 +1077,8 @@ class _SocialTabState extends State<SocialTab> {
       final leader = _leader;
       final confirmed = await showConfirmPopup(
         context,
-        title: leader ? '크루를 삭제 하시겠습니까?' : '크루를 탈퇴하시겠습니까?',
-        message: leader ? '삭제할 경우 되돌릴 수 없습니다.' : null,
+        title: leader ? '크루를 삭제할까요?' : '크루를 탈퇴할까요?',
+        message: leader ? '삭제하면 되돌릴 수 없어요.' : null,
         confirmLabel: leader ? '삭제하기' : '탈퇴하기',
       );
       if (!confirmed || !mounted) return;
@@ -1109,8 +1111,8 @@ class _SocialTabState extends State<SocialTab> {
       final label = _created == null ? '탈퇴' : '삭제';
       final confirmed = await showConfirmPopup(
         context,
-        title: _created == null ? '크루를 탈퇴하시겠습니까?' : '크루를 삭제 하시겠습니까?',
-        message: _created == null ? null : '삭제할 경우 되돌릴 수 없습니다.',
+        title: _created == null ? '크루를 탈퇴할까요?' : '크루를 삭제할까요?',
+        message: _created == null ? null : '삭제하면 되돌릴 수 없어요.',
         confirmLabel: '$label하기',
       );
       if (!confirmed || !mounted) return;
