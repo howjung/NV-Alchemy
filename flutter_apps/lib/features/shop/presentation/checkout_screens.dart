@@ -21,6 +21,9 @@ bool _isHome(Route<dynamic> route) =>
 Widget payButton(String label, VoidCallback? onPressed, {bool busy = false}) =>
     FilledButton(
       style: FilledButton.styleFrom(
+        // [보강·하우정] 테마 자동 색은 앱 주 색보다 연해서 다른 화면 버튼과 맞춘다
+        backgroundColor: AppTheme.primary,
+        foregroundColor: Colors.white,
         minimumSize: const Size.fromHeight(52),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
