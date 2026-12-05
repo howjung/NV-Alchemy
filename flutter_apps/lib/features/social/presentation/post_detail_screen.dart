@@ -263,7 +263,11 @@ class PostDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) => _LoadComments(
     store: store,
     post: postId ?? photoIndex,
-    child: _scaffold(context),
+    // [보강·하우정] 내 글을 수정하면 상세에 남아 바뀐 내용을 바로 보여 준다
+    child: ValueListenableBuilder(
+      valueListenable: myPosts,
+      builder: (context, _, _) => _scaffold(context),
+    ),
   );
 
   Widget _scaffold(BuildContext context) => Scaffold(
@@ -383,7 +387,11 @@ class PostDetailScreen extends StatelessWidget {
               PostActionRow(store: store, postId: postId ?? photoIndex),
               const SizedBox(height: 12),
               Text(
-                caption,
+                myPosts.value
+                        .where((p) => p.id == (postId ?? photoIndex))
+                        .firstOrNull
+                        ?.caption ??
+                    caption,
                 style: const TextStyle(
                   color: AppTheme.primary,
                   fontSize: 15,
@@ -659,6 +667,15 @@ class _CommentsSheetState extends State<_CommentsSheet> {
               listenable: widget.store,
               builder: (context, _) {
                 final comments = widget.store.comments(widget.post);
+                // [보강·하우정] 댓글이 없을 때 빈 화면 대신 안내
+                if (comments.isEmpty) {
+                  return const Center(
+                    child: Text(
+                      '아직 댓글이 없어요. 첫 댓글을 남겨 보세요.',
+                      style: TextStyle(color: AppTheme.muted),
+                    ),
+                  );
+                }
                 return ListView.separated(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
                   itemCount: comments.length,

@@ -155,7 +155,9 @@ Future<void> handlePostMenu(
     default:
       return;
   }
-  onDone?.call();
+  // [보강·하우정] 글이 사라지는 동작만 상세를 닫는다(수정·끼니·공개 범위·사진은 그 자리에서 바뀐 내용을 본다)
+  if (const {'hide', 'report', 'block', 'delete'}.contains(action))
+    onDone?.call();
 }
 
 class _ReportSheet extends StatelessWidget {
