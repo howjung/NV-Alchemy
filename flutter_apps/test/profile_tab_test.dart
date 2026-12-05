@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:capstone/core/api/auth_api.dart';
 import 'package:capstone/core/api/record_api.dart';
+import 'package:capstone/core/state/moderation.dart';
 import 'package:capstone/core/state/user_data.dart';
 import 'package:capstone/features/profile/presentation/profile_tab.dart';
 import 'package:flutter/material.dart';
@@ -103,6 +104,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('로그아웃할까요?'), findsNothing);
     expect(find.widgetWithText(OutlinedButton, '로그아웃'), findsOneWidget);
+  });
+
+  testWidgets('blocked list shows the blocked user initial, not mine', (
+    tester,
+  ) async {
+    userProfile['name'] = 'QA테스터';
+    blockUser('admin');
+    addTearDown(() => unblockUser('admin'));
+    await _pump(tester);
+    await _reveal(tester, find.text('차단한 사용자'));
+    await tester.tap(find.text('차단한 사용자'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('admin'), findsOneWidget);
+    expect(find.text('a'), findsOneWidget);
+    expect(find.text('Q'), findsNothing);
   });
 
   testWidgets('app version row shows the latest-version toast', (tester) async {
