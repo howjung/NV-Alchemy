@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart';
+import '../../../core/api/shop_api.dart' show fetchRecommendations;
 import '../../../core/state/user_data.dart';
 import '../../../core/state/body_metrics.dart';
 import '../../../core/theme/app_theme.dart';
@@ -114,6 +115,8 @@ class _RecordsTabState extends State<RecordsTab> {
     // 로그인하면 문장은 서버(Gemini), 숫자는 앱이 계산한다. 예시 화면은 Figma 값을 그대로 둔다.
     final live = signedIn;
     final tip = live ? fetchTip() : null;
+    // [보강·하우정] 쇼핑탭과 같은 추천 API의 상위 2개(예전엔 쇼핑탭에 없는 고정 상품)
+    final recs = live ? fetchRecommendations() : null;
     final rows = live
         ? _calc()
         : const [
@@ -196,7 +199,8 @@ class _RecordsTabState extends State<RecordsTab> {
                 ),
               const SizedBox(height: 12),
               _aiCard(Colors.white, [
-                const Text('이렇게 계산했어요', style: _bold),
+                // [보강·하우정] 위 AI 문장(다음 끼니 기준)과 헷갈리지 않게 하루 기준임을 밝힌다
+                const Text('오늘 남은 양 (하루 목표 기준)', style: _bold),
                 const SizedBox(height: 6),
                 for (final (label, value) in rows)
                   Padding(
@@ -218,14 +222,45 @@ class _RecordsTabState extends State<RecordsTab> {
                   ),
               ]),
               const SizedBox(height: 12),
-              _aiCard(Colors.white, [
-                const Text('이 상품이 잘 맞아요', style: _bold),
-                const SizedBox(height: 8),
-                _aiProduct('곤약밥 소불고기 밀키트 2인', '520kcal · 단 31g', '92%'),
-                const Divider(color: _line),
-                _aiProduct('수비드 닭가슴살 샐러드', '380kcal · 단 34g', '96%'),
-              ]),
-              const SizedBox(height: 12),
+              if (recs == null) ...[
+                _aiCard(Colors.white, [
+                  const Text('이 상품이 잘 맞아요', style: _bold),
+                  const SizedBox(height: 8),
+                  _aiProduct('곤약밥 소불고기 밀키트 2인', '520kcal · 단 31g', '92%'),
+                  const Divider(color: _line),
+                  _aiProduct('수비드 닭가슴살 샐러드', '380kcal · 단 34g', '96%'),
+                ]),
+                const SizedBox(height: 12),
+              ] else
+                FutureBuilder(
+                  future: recs,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _aiCard(Colors.white, const [
+                          Text('이 상품이 잘 맞아요', style: _bold),
+                          SizedBox(height: 8),
+                          Center(child: CircularProgressIndicator()),
+                        ]),
+                      );
+                    }
+                    final top = (snapshot.data ?? const []).take(2).toList();
+                    // 실패하거나 등록 상품이 없으면 카드를 숨긴다
+                    if (top.isEmpty) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _aiCard(Colors.white, [
+                        const Text('이 상품이 잘 맞아요', style: _bold),
+                        const SizedBox(height: 8),
+                        for (final (i, r) in top.indexed) ...[
+                          if (i > 0) const Divider(color: _line),
+                          _aiProduct(r.product.name, r.reason),
+                        ],
+                      ]),
+                    );
+                  },
+                ),
               PrimaryButton(
                 label: '✦ AI 추천 상품 보기',
                 onPressed: () => Navigator.pop(context, true),
@@ -257,7 +292,7 @@ class _RecordsTabState extends State<RecordsTab> {
     ),
   );
 
-  Widget _aiProduct(String name, String nutrition, String match) => Row(
+  Widget _aiProduct(String name, String nutrition, [String? match]) => Row(
     children: [
       Expanded(
         child: Column(
@@ -268,15 +303,17 @@ class _RecordsTabState extends State<RecordsTab> {
           ],
         ),
       ),
-      const SizedBox(width: 8),
-      Text(
-        'AI 적합도 $match',
-        style: const TextStyle(
-          color: Color(0xFF5146D9),
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
+      if (match != null) ...[
+        const SizedBox(width: 8),
+        Text(
+          'AI 적합도 $match',
+          style: const TextStyle(
+            color: Color(0xFF5146D9),
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-      ),
+      ],
     ],
   );
 
