@@ -1,3 +1,4 @@
+import 'package:capstone/core/state/my_posts.dart';
 import 'package:capstone/features/social/presentation/post_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,6 +31,34 @@ void main() {
     final pill = tester.getRect(find.byKey(const Key('flame-button')));
     expect(pill.topLeft, const Offset(272, 523));
     expect(pill.size, const Size(110, 38));
+  });
+
+  testWidgets('editing my post keeps the detail open with the new caption', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = PostInteractionStore();
+    addTearDown(store.dispose);
+    await addMyPost(caption: '처음 글', meal: '점심', visibility: '공개', crew: false);
+    final id = myPosts.value.first.id;
+    addTearDown(() => deleteMyPost(id));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PostDetailScreen(photoIndex: 0, postId: id, caption: '처음 글', store: store),
+      ),
+    );
+    await tester.tap(find.byTooltip('게시물 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('내용 수정'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '고친 글');
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PostDetailScreen), findsOneWidget);
+    expect(find.text('고친 글'), findsOneWidget);
   });
 
   testWidgets('like toggles once per user and updates the count', (
