@@ -1369,7 +1369,6 @@ class _ShoppingTabState extends State<ShoppingTab> {
     if (result == null || !mounted) return;
     setState(() {
       _subscription = result ? index : null;
-      hasSubscription = _subscription != null;
       saveUserData();
       _cycle = cycle;
       _day = day;

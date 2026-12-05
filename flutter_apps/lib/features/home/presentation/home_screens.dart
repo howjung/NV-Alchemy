@@ -5,7 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../profile/presentation/profile_tab.dart';
 
-import '../../shopping/presentation/shopping_tab.dart';
+// 기존 가짜 결제 쇼핑 탭(shopping/presentation/shopping_tab.dart)은 지우지 않고 연결만 끊었다.
+import '../../shop/presentation/shop_tab.dart';
 
 import '../../social/presentation/social_tab.dart';
 
@@ -333,10 +334,6 @@ class _MainShellState extends State<MainShell> {
     Navigator.pushNamedAndRemoveUntil(context, AppRoutes.login, (_) => false);
   }
 
-  bool _shoppingCatalog = true;
-  int _profileOrderRequests = 0;
-  bool _ordersFromProfile = false;
-
   /// 최근 7일(오늘 포함) 중 식단을 기록한 날의 하루 칼로리 합.
   List<int> _weekCalories() => [
     for (var i = 0; i < 7; i++)
@@ -393,75 +390,64 @@ class _MainShellState extends State<MainShell> {
                 onMealDeleted: _deleteMeal,
               ),
               SocialTab(initialView: widget.initialSocialView),
-              ShoppingTab(
-                orderRequests: _profileOrderRequests,
-                onViewChanged: (view) => setState(() {
-                  _shoppingCatalog = view == ShoppingView.catalog;
-                  if (_shoppingCatalog && _ordersFromProfile) {
-                    _index = 4;
-                    _ordersFromProfile = false;
-                  }
-                }),
+              // 쇼핑 탭을 처음 열 때 추천을 불러온다(앱이 켜질 때 Gemini를 부르지 않게)
+              // AI 패널의 남은 양이 홈 화면과 같은 숫자가 되도록 같은 오늘 식단을 넘긴다
+              ShopTab(
+                active: _index == 3,
+                todayMeals: _online
+                    ? (_mealsByDate[_today] ?? const {})
+                    : const {},
               ),
               ProfileTab(
                 weights: _online ? _weights : null,
                 today: _today,
                 dayCalories: _online ? _weekCalories() : null,
-                onOrders: () => setState(() {
-                  _profileOrderRequests++;
-                  _ordersFromProfile = true;
-                  _shoppingCatalog = false;
-                  _index = 3;
-                }),
               ),
             ],
           ),
         ),
-        bottomNavigationBar: _index == 3 && !_shoppingCatalog
-            ? null
-            : NavigationBar(
-                height: 72,
-                backgroundColor: Colors.white,
-                indicatorColor: const Color(0xFFE4F2F4),
-                selectedIndex: _index,
-                labelTextStyle: WidgetStateProperty.resolveWith(
-                  (states) => TextStyle(
-                    fontSize: 11,
-                    fontWeight: states.contains(WidgetState.selected)
-                        ? FontWeight.w700
-                        : FontWeight.w400,
-                  ),
-                ),
-                onDestinationSelected: (value) =>
-                    setState(() => _index = value),
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(Icons.home),
-                    label: '홈',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.calendar_month_outlined),
-                    selectedIcon: Icon(Icons.calendar_month),
-                    label: '기록',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.groups_outlined),
-                    selectedIcon: Icon(Icons.groups),
-                    label: '소셜',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.shopping_bag_outlined),
-                    selectedIcon: Icon(Icons.shopping_bag),
-                    label: '쇼핑',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.person_outline),
-                    selectedIcon: Icon(Icons.person),
-                    label: '프로필',
-                  ),
-                ],
-              ),
+        bottomNavigationBar: NavigationBar(
+          height: 72,
+          backgroundColor: Colors.white,
+          indicatorColor: const Color(0xFFE4F2F4),
+          selectedIndex: _index,
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => TextStyle(
+              fontSize: 11,
+              fontWeight: states.contains(WidgetState.selected)
+                  ? FontWeight.w700
+                  : FontWeight.w400,
+            ),
+          ),
+          onDestinationSelected: (value) => setState(() => _index = value),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: '홈',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.calendar_month_outlined),
+              selectedIcon: Icon(Icons.calendar_month),
+              label: '기록',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.groups_outlined),
+              selectedIcon: Icon(Icons.groups),
+              label: '소셜',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.shopping_bag_outlined),
+              selectedIcon: Icon(Icons.shopping_bag),
+              label: '쇼핑',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              selectedIcon: Icon(Icons.person),
+              label: '프로필',
+            ),
+          ],
+        ),
       ),
     ),
   );

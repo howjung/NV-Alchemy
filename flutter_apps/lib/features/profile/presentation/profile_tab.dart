@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart';
+import '../../../core/api/shop_api.dart' show fetchSubscriptions;
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/input_rules.dart';
 import '../../../core/state/moderation.dart';
@@ -250,7 +251,7 @@ class _ProfileTabState extends State<ProfileTab> {
               _row(
                 '주문 · 구독 내역',
                 widget.onOrders ??
-                    () => Navigator.pushNamed(context, AppRoutes.orders),
+                    () => Navigator.pushNamed(context, AppRoutes.orderHistory),
                 icon: Icons.receipt_long_outlined,
               ),
               _row(
@@ -1560,158 +1561,186 @@ class _ProfileTabState extends State<ProfileTab> {
     var deleting = false;
     var password = '';
     String? reason;
+    // 서버에 진행 중(ACTIVE)인 데모 구독이 있을 때만 "정기 구독 해지" 안내를 보여 준다
+    var activeSubscription = false;
+    var checked = false;
+    Future<void> checkSubscription(
+      BuildContext context,
+      StateSetter update,
+    ) async {
+      if (!signedIn) return;
+      try {
+        final active = (await fetchSubscriptions()).any(
+          (s) => s.status == 'ACTIVE',
+        );
+        if (context.mounted) update(() => activeSubscription = active);
+      } catch (_) {
+        // 확인하지 못하면 안내를 띄우지 않는다
+      }
+    }
+
     final form = GlobalKey<FormState>();
     Navigator.push<void>(
       context,
       MaterialPageRoute(
         builder: (context) => StatefulBuilder(
-          builder: (context, update) => Form(
-            key: form,
-            child: _page(
-              context,
-              '회원 탈퇴',
-              [
-                Text(
-                  '$_name님, 탈퇴하기 전에\n꼭 확인해 주세요',
-                  style: _strong.copyWith(fontSize: 20, height: 1.4),
-                ),
-                const SizedBox(height: 20),
-                _panel([
-                  _bullet([
-                    const TextSpan(text: '식단 · 체중 기록과 프로필 정보가 '),
-                    TextSpan(text: '모두 삭제', style: _strong),
-                    const TextSpan(text: '되고 복구할 수 없어요.'),
-                  ]),
-                  _bullet([
-                    const TextSpan(text: '보유 포인트 '),
-                    TextSpan(
-                      text: pointsLabel(pointsNotifier.value),
-                      style: _strong,
-                    ),
-                    const TextSpan(text: '가 소멸해요.'),
-                  ]),
-                  _bullet([const TextSpan(text: '작성한 게시물·댓글·좋아요도 함께 삭제돼요.')]),
-                  _bullet([
-                    const TextSpan(text: '주문 · 결제 기록은 관계 법령에 따라 일정 기간 보관돼요.'),
-                  ]),
-                ]),
-                if (hasSubscription)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: Text.rich(
+          builder: (context, update) {
+            if (!checked) {
+              checked = true;
+              checkSubscription(context, update);
+            }
+            return Form(
+              key: form,
+              child: _page(
+                context,
+                '회원 탈퇴',
+                [
+                  Text(
+                    '$_name님, 탈퇴하기 전에\n꼭 확인해 주세요',
+                    style: _strong.copyWith(fontSize: 20, height: 1.4),
+                  ),
+                  const SizedBox(height: 20),
+                  _panel([
+                    _bullet([
+                      const TextSpan(text: '식단 · 체중 기록과 프로필 정보가 '),
+                      TextSpan(text: '모두 삭제', style: _strong),
+                      const TextSpan(text: '되고 복구할 수 없어요.'),
+                    ]),
+                    _bullet([
+                      const TextSpan(text: '보유 포인트 '),
                       TextSpan(
-                        style: const TextStyle(
-                          color: AppTheme.danger,
-                          fontSize: 13,
-                        ),
-                        children: [
-                          const TextSpan(text: '진행 중인 정기 구독이 있어요. 먼저 '),
-                          WidgetSpan(
-                            alignment: PlaceholderAlignment.baseline,
-                            baseline: TextBaseline.alphabetic,
-                            child: GestureDetector(
-                              onTap: () => Navigator.pushNamed(
-                                context,
-                                AppRoutes.orders,
-                              ),
-                              child: const Text(
-                                '정기 구독을 해지',
-                                style: TextStyle(
-                                  color: AppTheme.accent,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
+                        text: pointsLabel(pointsNotifier.value),
+                        style: _strong,
+                      ),
+                      const TextSpan(text: '가 소멸해요.'),
+                    ]),
+                    _bullet([const TextSpan(text: '작성한 게시물·댓글·좋아요도 함께 삭제돼요.')]),
+                    _bullet([const TextSpan(text: '모의 주문 · 구독 기록도 함께 삭제돼요.')]),
+                  ]),
+                  if (activeSubscription)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Text.rich(
+                        TextSpan(
+                          style: const TextStyle(
+                            color: AppTheme.danger,
+                            fontSize: 13,
+                          ),
+                          children: [
+                            const TextSpan(text: '진행 중인 정기 구독이 있어요. 먼저 '),
+                            WidgetSpan(
+                              alignment: PlaceholderAlignment.baseline,
+                              baseline: TextBaseline.alphabetic,
+                              child: GestureDetector(
+                                // 해지하고 돌아오면 다시 확인해서 안내를 지운다
+                                onTap: () async {
+                                  await Navigator.pushNamed(
+                                    context,
+                                    AppRoutes.orderHistory,
+                                  );
+                                  if (context.mounted) {
+                                    await checkSubscription(context, update);
+                                  }
+                                },
+                                child: const Text(
+                                  '정기 구독을 해지',
+                                  style: TextStyle(
+                                    color: AppTheme.accent,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const TextSpan(text: '해 주세요.'),
-                        ],
+                            const TextSpan(text: '해 주세요.'),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                _group('떠나시는 이유 (선택)', [
-                  for (final item in [
-                    '기록하기 번거로워요',
-                    '원하는 상품이 없어요',
-                    '다른 앱을 쓸 거예요',
-                    '개인정보가 걱정돼요',
-                    '기타',
-                  ])
-                    ListTile(
-                      minTileHeight: 52,
-                      title: Text(
-                        item,
-                        style: const TextStyle(color: _green, fontSize: 16),
+                  _group('떠나시는 이유 (선택)', [
+                    for (final item in [
+                      '기록하기 번거로워요',
+                      '원하는 상품이 없어요',
+                      '다른 앱을 쓸 거예요',
+                      '개인정보가 걱정돼요',
+                      '기타',
+                    ])
+                      ListTile(
+                        minTileHeight: 52,
+                        title: Text(
+                          item,
+                          style: const TextStyle(color: _green, fontSize: 16),
+                        ),
+                        selected: reason == item,
+                        trailing: reason == item ? _checkMark : null,
+                        onTap: () =>
+                            update(() => reason = reason == item ? null : item),
                       ),
-                      selected: reason == item,
-                      trailing: reason == item ? _checkMark : null,
-                      onTap: () =>
-                          update(() => reason = reason == item ? null : item),
+                  ]),
+                  const SizedBox(height: 20),
+                  _menu([
+                    CheckboxListTile(
+                      value: acknowledged,
+                      title: const Text(
+                        '안내 사항을 모두 확인했어요',
+                        style: TextStyle(color: _green, fontSize: 15),
+                      ),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      onChanged: (value) =>
+                          update(() => acknowledged = value ?? false),
                     ),
-                ]),
-                const SizedBox(height: 20),
-                _menu([
-                  CheckboxListTile(
-                    value: acknowledged,
-                    title: const Text(
-                      '안내 사항을 모두 확인했어요',
-                      style: TextStyle(color: _green, fontSize: 15),
+                  ]),
+                  const SizedBox(height: 20),
+                  _menu([
+                    _field(
+                      '비밀번호 확인',
+                      '',
+                      (value) => password = value,
+                      secret: true,
+                      hint: '현재 비밀번호',
                     ),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    onChanged: (value) =>
-                        update(() => acknowledged = value ?? false),
-                  ),
-                ]),
-                const SizedBox(height: 20),
-                _menu([
-                  _field(
-                    '비밀번호 확인',
-                    '',
-                    (value) => password = value,
-                    secret: true,
-                    hint: '현재 비밀번호',
-                  ),
-                ]),
-              ],
-              back: '계정 관리',
-              action: _action(
-                deleting ? '탈퇴 처리 중…' : '탈퇴하기',
-                acknowledged && !deleting
-                    ? () async {
-                        if (form.currentState!.validate() &&
-                            await showConfirmPopup(
-                              context,
-                              title: '정말 탈퇴할까요?',
-                              message: '탈퇴하면 기록과 포인트가 모두 삭제되고 되돌릴 수 없어요.',
-                              confirmLabel: '탈퇴하기',
-                            ) &&
-                            context.mounted) {
-                          // 서버 계정 삭제에 성공한 뒤에만 기기의 내 정보를 지운다.
-                          update(() => deleting = true);
-                          try {
-                            await deleteAccount(password);
-                          } on ApiException catch (e) {
-                            if (context.mounted) {
-                              update(() => deleting = false);
-                              showAppToast(context, e.message);
+                  ]),
+                ],
+                back: '계정 관리',
+                action: _action(
+                  deleting ? '탈퇴 처리 중…' : '탈퇴하기',
+                  acknowledged && !deleting
+                      ? () async {
+                          if (form.currentState!.validate() &&
+                              await showConfirmPopup(
+                                context,
+                                title: '정말 탈퇴할까요?',
+                                message: '탈퇴하면 기록과 포인트가 모두 삭제되고 되돌릴 수 없어요.',
+                                confirmLabel: '탈퇴하기',
+                              ) &&
+                              context.mounted) {
+                            // 서버 계정 삭제에 성공한 뒤에만 기기의 내 정보를 지운다.
+                            update(() => deleting = true);
+                            try {
+                              await deleteAccount(password);
+                            } on ApiException catch (e) {
+                              if (context.mounted) {
+                                update(() => deleting = false);
+                                showAppToast(context, e.message);
+                              }
+                              return;
                             }
-                            return;
+                            if (!context.mounted) return;
+                            resetUserData();
+                            saveUserData();
+                            Navigator.pushNamedAndRemoveUntil(
+                              context,
+                              AppRoutes.login,
+                              (_) => false,
+                            );
                           }
-                          if (!context.mounted) return;
-                          resetUserData();
-                          saveUserData();
-                          Navigator.pushNamedAndRemoveUntil(
-                            context,
-                            AppRoutes.login,
-                            (_) => false,
-                          );
                         }
-                      }
-                    : null,
-                color: AppTheme.danger,
+                      : null,
+                  color: AppTheme.danger,
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
