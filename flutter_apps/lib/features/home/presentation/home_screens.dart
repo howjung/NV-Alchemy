@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -377,6 +379,7 @@ class _MainShellState extends State<MainShell> {
                 week: _online ? weekRecord(_today, _mealsByDate) : null,
                 weightTrend: _online ? recentWeights(_weights) : null,
                 onMealSaved: (meal) => _saveMeal(_today, meal),
+                onOpenShop: () => setState(() => _index = 3),
               ),
               RecordsTab(
                 onOpenShop: () => setState(() => _index = 3),
@@ -468,6 +471,7 @@ class _HomeTab extends StatefulWidget {
     required this.week,
     required this.weightTrend,
     required this.onMealSaved,
+    required this.onOpenShop,
   });
 
   final WeekRecord? week;
@@ -481,6 +485,7 @@ class _HomeTab extends StatefulWidget {
   final Future<String?> Function(HomeMeal) onMealSaved;
   final Future<String?> Function(double) onWeightSaved;
   final double? yesterdayWeight;
+  final VoidCallback onOpenShop;
 
   final HomeMetrics metrics;
   final Future<String?> Function(HomeMetrics) onMetricsChanged;
@@ -497,10 +502,41 @@ class _HomeTabState extends State<_HomeTab> {
   /// 저장 결과를 알린다. 서버 저장은 오래 걸릴 수 있어 먼저 안내한다.
   Future<void> _save(Future<String?> Function() save, [String? done]) async {
     if (widget.online) showAppToast(context, '저장하는 중이에요');
+    _tipPending = widget.online;
+    _doneAt = null;
     final error = await save();
     if (!mounted) return;
+    if (error != null) _tipPending = false;
     final message = error ?? done ?? (widget.online ? '저장했어요' : null);
     if (message != null) showAppToast(context, message);
+    _doneAt = DateTime.now();
+  }
+
+  // [보강·하우정] 저장 뒤 새로 받은 AI 한마디를 토스트로 바로 알린다. 저장 완료 토스트를 2초는 보여 준 뒤에 띄운다
+  bool _tipPending = false;
+  DateTime? _doneAt;
+  Timer? _tipToast;
+
+  @override
+  void didUpdateWidget(covariant _HomeTab old) {
+    super.didUpdateWidget(old);
+    final tip = widget.tip;
+    if (!_tipPending || tip == null || identical(tip, old.tip)) return;
+    _tipPending = false;
+    final shown = _doneAt;
+    final wait = shown == null
+        ? const Duration(seconds: 2)
+        : shown.add(const Duration(seconds: 2)).difference(DateTime.now());
+    _tipToast?.cancel();
+    _tipToast = Timer(wait.isNegative ? Duration.zero : wait, () {
+      if (mounted) showAppToast(context, '✦ AI 한마디 · ${tip.title}');
+    });
+  }
+
+  @override
+  void dispose() {
+    _tipToast?.cancel();
+    super.dispose();
   }
 
   Future<void> _recordMeal(String type) async {
@@ -563,6 +599,7 @@ class _HomeTabState extends State<_HomeTab> {
           days: widget.streakDays,
           tip: widget.tip,
           sample: !widget.online,
+          onOpenShop: widget.onOpenShop,
         ),
       ),
       SliverToBoxAdapter(
@@ -663,7 +700,9 @@ class _HomeHero extends StatefulWidget {
     required this.days,
     required this.tip,
     required this.sample,
+    required this.onOpenShop,
   });
+  final VoidCallback onOpenShop;
 
   final DateTime date;
   final HeroLook look;
@@ -769,8 +808,11 @@ class _HomeHeroState extends State<_HomeHero> {
                     : () => Navigator.push<void>(
                         context,
                         MaterialPageRoute(
-                          builder: (_) =>
-                              AiChatScreen(mascot: widget.look.mascot),
+                          builder: (_) => AiChatScreen(
+                            mascot: widget.look.mascot,
+                            tip: widget.tip,
+                            onOpenShop: widget.onOpenShop,
+                          ),
                         ),
                       ),
                 child: Container(

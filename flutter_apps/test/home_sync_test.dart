@@ -378,6 +378,12 @@ void main() {
     expect(find.text('1 / 4끼'), findsOneWidget);
     // 하루 첫 식단에 5P가 쌓이고 홈 칩에 바로 보인다.
     expect(find.text('5P'), findsOneWidget);
+    // [보강·하우정] 저장 완료 안내를 보여 준 뒤 새 AI 한마디를 토스트로 알린다
+    expect(find.text('✦ AI 한마디 · 단백질이 70g 부족해요'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle(); // 앞 토스트가 내려간 뒤에 올라온다
+    expect(find.text('✦ AI 한마디 · 단백질이 70g 부족해요'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('picking a food from the DB fills the meal fields', (
