@@ -8,14 +8,21 @@ import '../../../core/widgets/app_overlays.dart';
 import '../../../core/widgets/app_screen_frame.dart';
 
 const _violet = Color(0xFF5146D9); // AI 한마디 배지 색
-const _suggestions = ['오늘 저녁 추천해줘', '단백질 더 채우려면?', '야식이 당길 때는?'];
 
 /// 홈 AI 한마디를 누르면 열리는 식단 채팅. 대화는 저장하지 않아 화면을 닫으면 사라진다.
 class AiChatScreen extends StatefulWidget {
   const AiChatScreen({
     this.mascot = 'assets/images/home_mascot.svg',
+    this.tip,
+    this.onOpenShop,
     super.key,
   });
+
+  /// [보강·하우정] 홈 AI 한마디를 첫 말풍선과 예시 질문에 이어 쓴다. 없으면 기본 인사
+  final AiTip? tip;
+
+  /// [보강·하우정] 있으면 '쇼핑 추천 보기' 칩으로 채팅을 닫고 쇼핑 탭을 연다
+  final VoidCallback? onOpenShop;
 
   /// 홈 히어로의 지금 모습(연속 기록 상태)을 그대로 코치 얼굴로 쓴다
   final String mascot;
@@ -30,6 +37,21 @@ class _AiChatScreenState extends State<AiChatScreen> {
   final _messages = <({String role, String text})>[];
   bool _waiting = false;
   int? _remaining;
+
+  /// [보강·하우정] 예시 질문을 시간대와 오늘 AI 한마디에 맞춘다(한국 시간 기준)
+  List<String> get _suggestions {
+    final hour = DateTime.now().toUtc().add(const Duration(hours: 9)).hour;
+    final tip = widget.tip;
+    return [
+      hour < 10
+          ? '아침 메뉴 추천해줘'
+          : hour < 15
+          ? '점심 메뉴 추천해줘'
+          : '오늘 저녁 추천해줘',
+      tip == null ? '단백질 더 채우려면?' : '${tip.title}. 어떻게 하면 좋을까요?',
+      '야식이 당길 때는?',
+    ];
+  }
 
   @override
   void dispose() {
@@ -128,7 +150,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   _Bubble(
                     mine: false,
                     mascot: widget.mascot,
-                    text: '오늘 기록과 목표를 보고 식단을 함께 고민해 드릴게요. 궁금한 걸 물어보세요.',
+                    text: widget.tip == null
+                        ? '오늘 기록과 목표를 보고 식단을 함께 고민해 드릴게요. 궁금한 걸 물어보세요.'
+                        : '${widget.tip!.title}\n${widget.tip!.body}\n더 궁금한 건 편하게 물어보세요.',
                   ),
                   if (_messages.isEmpty)
                     Wrap(
@@ -141,6 +165,17 @@ class _AiChatScreenState extends State<AiChatScreen> {
                             onPressed: () => _send(q),
                             backgroundColor: Colors.white,
                             side: const BorderSide(color: _violet),
+                            labelStyle: const TextStyle(color: _violet),
+                          ),
+                        if (widget.onOpenShop != null)
+                          ActionChip(
+                            label: const Text('쇼핑 추천 보기 ›'),
+                            onPressed: () {
+                              Navigator.pop(context);
+                              widget.onOpenShop!();
+                            },
+                            backgroundColor: const Color(0xFFEEEDFC),
+                            side: BorderSide.none,
                             labelStyle: const TextStyle(color: _violet),
                           ),
                       ],
