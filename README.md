@@ -1,0 +1,149 @@
+# Antifreeze 통합 프로젝트 (antifreeze_final)
+
+다이어트 식단 기록 앱 Antifreeze입니다. 팀 최신 코드(2026-12-07에 받은 ZIP)를 기준으로 하고,
+내 작업본(`nv_alchemy`)의 쇼핑 앱 화면을 끼워 넣었습니다.
+
+```
+Flutter 앱 (frontend) ──HTTP──▶ NestJS 서버 (backend) ──▶ Supabase PostgreSQL
+                                                     └──▶ Gemini API (사진 분석·AI 한마디·AI 코치·상품 추천)
+```
+
+## 폴더 구조
+
+```
+antifreeze_final/
+├── frontend/   Flutter 앱 (pubspec.yaml이 바로 여기 있음)
+├── backend/    NestJS + TypeORM 서버 (package.json이 바로 여기 있음)
+├── README.md   이 문서
+├── CLAUDE.md   구조와 작업 규칙
+└── .gitignore
+```
+
+## 실행 방법
+
+필요한 도구: Node.js 20.19 이상(확인한 버전 v26.13.0), Flutter 3.47 이상(확인한 버전 3.47.2).
+
+### 1. 백엔드
+
+```bash
+cd backend
+npm install
+cp .env.example .env       # 값을 직접 채운다 (변수 설명은 .env.example 주석)
+npm run start:dev          # http://localhost:3000
+```
+
+- **주의:** `synchronize: true`라서 서버가 켜질 때 연결된 DB의 테이블을 entity에 맞춰 만들고 바꿉니다.
+  **새로 만든 내 Supabase 프로젝트에만** 연결하세요. 팀 DB에 연결하면 안 됩니다.
+- 필수 변수는 `DATABASE_URL`, `JWT_SECRET` 두 개입니다.
+- `RESEND_API_KEY`와 `MAIL_FROM`이 없어도 서버는 켜집니다. 비밀번호 찾기 메일을 보내지 않고, 재설정 코드를 서버 로그에 남깁니다.
+- `GEMINI_API_KEY`가 없어도 서버는 켜집니다. 사진 분석과 AI 코치는 503 오류가 나고, AI 한마디와 상품 추천은 규칙 기반 결과로 대신합니다.
+
+상품 데이터 넣기 (products.csv seed):
+
+```bash
+cd backend
+npm run seed:products                  # 기본 파일 data/products.csv (16개 상품)
+npm run seed:products -- 다른파일.csv   # 다른 CSV
+```
+
+- CSV 머리글: `이름,종류,가격,판매처,상품URL,칼로리,탄수화물,단백질,지방` (영양 정보 칸은 비워도 됩니다)
+- 같은 `상품URL`이 있으면 CSV 값으로 갱신합니다. CSV에서 빠진 상품은 지우지 않고 판매 중지(`isActive=false`)로 바꿉니다.
+
+테스트:
+
+```bash
+npm run build
+npm test                   # 19개 묶음, 108개 테스트
+```
+
+### 2. 프론트엔드
+
+```bash
+cd frontend
+flutter pub get
+flutter run -d chrome --dart-define=API_URL=http://localhost:3000
+flutter analyze
+flutter test               # 146개 테스트
+```
+
+`API_URL`을 넣지 않으면 기본값은 `http://localhost:3000`입니다 (`lib/core/api/auth_api.dart`).
+
+## 어떤 파일을 어느 폴더에서 가져왔는지
+
+재료 폴더는 모두 `E:\Dev\project\hap` 안에 있고, 읽기만 했습니다.
+
+| 재료 이름 | 실제 위치 | 내용 |
+|---|---|---|
+| team_latest_1207 | `hap\copy\NV-Alchemy-main` | 팀 앱 `main` 브랜치 (git `origin/main` e9b12da, 12/4와 같은 코드) |
+| team_latest_1207 | `hap\copy\NV-Alchemy-howjung-shop-backend` | 팀 백엔드 (`howjung-backend` 9cda6a8에 쇼핑 모듈과 팀 보강을 더한 것) |
+| nv_alchemy | `hap\nv_alchemy` | 내 작업본 (쇼핑 앱 화면, 회원가입 [다음] 테스트) |
+
+`hap\antifreeze`(11/26 초기 버전)와 `hap\NV-Alchemy`(git clone)는 비교만 하고 가져오지 않았습니다.
+
+### backend: 팀 최신을 그대로 사용
+
+`hap\copy\NV-Alchemy-howjung-shop-backend`를 통째로 복사했습니다 (`node_modules`, `dist`, `.env` 제외).
+쇼핑 모듈(`shop`, `cart`, `orders`, `subscriptions`, `scripts/seed-products.ts`, `data/products.csv`)이 이미 들어 있습니다.
+아래 버그도 모두 고쳐져 있어 백엔드 코드는 고치지 않았습니다.
+
+| 버그 | 이 버전에서의 상태 |
+|---|---|
+| 회원가입 [다음] | 앱 쪽 버그였고, 팀 앱에서 고쳐짐 (`pushNamed<Object?>`) |
+| 피드 `hasPhoto` | post entity에 `hasPhoto`가 있고, 피드 응답에 들어감 |
+| 게시물 사진 API | `PUT`/`GET /posts/:id/photo` 있음 |
+| 탈퇴할 때 데이터 삭제 | 크루, 게시물, 좋아요, 댓글, 알림, 문의, 장바구니, 주문, 구독, 체중, 식단을 모두 지움 |
+
+새로 만든 파일은 `backend/.env.example` 하나입니다 (변수 이름만 적음).
+
+### frontend: 팀 최신을 기준으로 쇼핑만 끼워 넣음
+
+기준은 `hap\copy\NV-Alchemy-main\flutter_apps` 전체입니다 (`build`, `.dart_tool` 제외).
+팀 기능(AI 코치 채팅, 크루, 크루 미리보기, 사용자 프로필, 비밀번호 찾기, 알림 설정, 프로필 사진, 1:1 문의 등)은 하나도 빼지 않았습니다.
+
+**nv_alchemy에서 그대로 가져온 파일** (`hap\nv_alchemy\frontend\flutter_apps\` 아래)
+
+| 파일 | 내용 |
+|---|---|
+| `lib/core/api/shop_api.dart` | 쇼핑·장바구니·주문·구독 API 호출 |
+| `lib/features/shop/presentation/shop_tab.dart` | 쇼핑 탭 (AI 추천 상품, 상품 목록) |
+| `lib/features/shop/presentation/shop_ui.dart` | 쇼핑 공용 위젯 |
+| `lib/features/shop/presentation/checkout_screens.dart` | 장바구니, 모의 결제 |
+| `lib/features/shop/presentation/subscribe_screen.dart` | 데모 구독 |
+| `lib/features/shop/presentation/order_history_screen.dart` | 주문·구독 내역 |
+| `lib/core/navigation/app_routes.dart` | 팀 파일과 쇼핑 부분만 달라서 nv_alchemy 버전을 씀 (`/shop/orders` 추가, 예전 가짜 쇼핑 경로 해제) |
+| `test/shop_tab_test.dart` | 그대로 가져옴 |
+| `test/shop_checkout_test.dart` | 그대로 가져옴 |
+| `test/shop_subscribe_test.dart` | 그대로 가져옴 |
+| `test/order_history_test.dart` | 그대로 가져옴 |
+| `test/sign_up_next_test.dart` | 가져온 뒤 고침 (아래 참고) |
+
+**팀 파일에 쇼핑 부분만 옮겨 넣은 파일**
+
+| 파일 | 바꾼 내용 |
+|---|---|
+| `lib/features/home/presentation/home_screens.dart` | 쇼핑 탭을 `ShoppingTab`에서 `ShopTab(active:, todayMeals:)`로 바꿈. 가짜 쇼핑 탭에서만 쓰던 상태와 하단바 숨김을 정리. 팀의 `dayCalories` 등은 유지 |
+| `lib/features/profile/presentation/profile_tab.dart` | "주문 · 구독 내역"이 `/shop/orders`를 열게 함. 탈퇴 화면은 서버(`GET /subscriptions`)에 진행 중인 구독이 있을 때만 해지 안내를 보여 주고, 해지하고 돌아오면 다시 확인. 안내 문구를 "모의 주문 · 구독 기록도 함께 삭제돼요."로 바꿈 (서버가 실제로 지우므로). 팀의 비밀번호 확인 탈퇴는 그대로 둠 |
+| `lib/core/state/user_data.dart` | 기기에 저장하던 `hasSubscription` 제거 (서버에서 확인하도록 바뀜) |
+| `lib/features/shopping/presentation/shopping_tab.dart` | `hasSubscription = ...` 한 줄만 제거 |
+| `pubspec.yaml` | `url_launcher`(상품 페이지 열기) 추가. 테스트용으로 `url_launcher_platform_interface`, `plugin_platform_interface`를 dev 의존성에 추가 |
+| `test/profile_tab_test.dart` | 구독 서버 응답을 흉내 내는 `MockClient`를 넣음. "모든 구독이 해지되면 안내 숨김" 테스트를 추가. 로그인 상태라 포인트 표시를 `···P`로 기대하도록 고침 |
+| `test/user_data_test.dart` | `hasSubscription` 저장·복원 확인 부분 제거 |
+
+**`sign_up_next_test.dart`를 고친 이유:** 팀이 12/4에 회원가입 화면에 휴대폰 번호 필수 칸을 추가했습니다.
+예전 테스트는 이 칸을 채우지 않아서 [다음]을 눌러도 "휴대폰 번호를 확인해 주세요"에서 멈췄습니다 (10건 중 4건 실패).
+앱 코드는 그대로 두고, 테스트가 휴대폰 칸에 `010-1234-5678`을 넣게 바꿨습니다. 휴대폰 번호 형식 검사 사례도 1건 추가했습니다.
+
+**예전 가짜 쇼핑 화면:** `features/shopping/presentation/shopping_tab.dart` 안의 `ShoppingTab`, `CartScreen`,
+`CheckoutScreen`, `OrderCompleteScreen`, `OrdersScreen`은 파일을 지우지 않고, 경로와 탭 연결만 끊었습니다.
+
+## 통합할 때 확인한 결과 (2026-12-07)
+
+| 명령 | 결과 |
+|---|---|
+| `npm install` | 성공 |
+| `npm run build` | 성공 |
+| `npm test` | 19개 묶음, 108개 테스트 모두 통과 |
+| `flutter pub get` | 성공 |
+| `flutter analyze` | info 1건 (`test/home_sync_test.dart:1046`, 팀 원본에 원래 있던 문자열 보간 안내) |
+| `flutter test` | 146개 모두 통과 |
+| `RESEND_API_KEY`, `MAIL_FROM` 없이 서버 시작 | 시작 단계에서 오류 없음 (메일 변수는 비밀번호 찾기 요청 때만 읽음) |
