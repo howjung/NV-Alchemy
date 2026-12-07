@@ -8780,7 +8780,7 @@ return A.m(A.lv(),$async$D1)
 case 3:h=f.ck(c.a.h(0,"access_token"))
 p=5
 l=$.b8e()
-k=A.ih("https://antifreeze-howjung.onrender.com"+a,0,null)
+k=A.ih("https://antifreeze-shop-api.onrender.com"+a,0,null)
 j=t.N
 n=A.w(j,j)
 if(h!=null)J.ir(n,"Authorization","Bearer "+h)
@@ -8812,7 +8812,7 @@ s=p}for(;;)switch(s){case 0:a2=A
 s=3
 return A.m(A.lv(),$async$bz)
 case 3:b=a2.ck(a8.a.h(0,"access_token"))
-a=A.ih("https://antifreeze-howjung.onrender.com"+a4,0,null)
+a=A.ih("https://antifreeze-shop-api.onrender.com"+a4,0,null)
 a0=null
 if(a6!=null){k=A.bp_(a3,a)
 k.y.push(a6)
