@@ -11,6 +11,8 @@ class AntifreezeLogo extends StatelessWidget {
   Widget build(BuildContext context) => Image.asset(
     'assets/images/antifreeze_character.png',
     width: width,
+    // 이미지가 오기 전에도 자리를 잡아 둔다(웹에서 늦게 오면 화면이 밀림). 원본 1169×1345
+    height: width * 1345 / 1169,
     fit: BoxFit.contain,
     filterQuality: FilterQuality.high,
   );

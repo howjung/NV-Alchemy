@@ -38,6 +38,15 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
+    // 로그인 로고를 미리 받아 둔다. 안 그러면 웹에서 마스코트가 날아가는 동안 로고가 비어 보인다
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        precacheImage(
+          const AssetImage('assets/images/antifreeze_character.png'),
+          context,
+        );
+      }
+    });
     _start();
   }
 
@@ -57,7 +66,7 @@ class _SplashScreenState extends State<SplashScreen>
       context,
       PageRouteBuilder<void>(
         settings: RouteSettings(name: target),
-        transitionDuration: const Duration(milliseconds: 650),
+        transitionDuration: const Duration(milliseconds: 900),
         pageBuilder: (context, _, _) => AppRoutes.routes[target]!(context),
         transitionsBuilder: (_, animation, _, child) => ClipPath(
           clipper: _CircleReveal(
