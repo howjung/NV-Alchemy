@@ -15,7 +15,10 @@ void main() {
   testWidgets('splash flies the mascot into the login screen', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const AntifreezeApp());
-    await tester.pump(const Duration(milliseconds: 1500));
+    // 연출 4초 + 완성 화면 1.2초 뒤 전환이 시작된다(한 번에 건너뛰면 대기 타이머를 놓쳐 나눠 진행)
+    for (var i = 0; i < 53; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(Hero), findsWidgets); // 전환 중 마스코트 비행
     await tester.pumpAndSettle();
