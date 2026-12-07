@@ -1,7 +1,43 @@
+import 'dart:convert';
+
+import 'package:capstone/core/api/auth_api.dart';
 import 'package:capstone/core/state/user_data.dart';
 import 'package:capstone/features/profile/presentation/profile_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+// 서버의 GET /subscriptions 응답을 흉내 낸다. 다른 주소는 404.
+void _serveSubscriptions(List<String> statuses) {
+  SharedPreferences.setMockInitialValues({'access_token': 't'});
+  signedIn = true;
+  apiClient = MockClient((request) async {
+    if (request.url.path != '/subscriptions') return http.Response('', 404);
+    return http.Response.bytes(
+      utf8.encode(
+        jsonEncode([
+          for (final (i, status) in statuses.indexed)
+            {
+              'id': i + 1,
+              'productId': 4,
+              'productName': '그릭요거트',
+              'price': 12900,
+              'quantity': 1,
+              'cycle': '2주',
+              'status': status,
+              'firstOrderId': 10,
+              'createdAt': '2026-12-05T01:00:00.000Z',
+              'canceledAt': null,
+            },
+        ]),
+      ),
+      200,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+  });
+}
 
 Future<void> _pump(WidgetTester tester) async {
   tester.view.physicalSize = const Size(402, 874);
@@ -38,9 +74,16 @@ void main() {
   // 배송지·카드는 처음에 비어 있어서, 이 화면 테스트에서는 하나씩 넣고 시작한다
   setUp(() {
     resetUserData();
-    userAddresses.add(['집', '홍길동', '010-1234-5678', '서울특별시 강남구 테헤란로 123', '101동 1001호']);
+    userAddresses.add([
+      '집',
+      '홍길동',
+      '010-1234-5678',
+      '서울특별시 강남구 테헤란로 123',
+      '101동 1001호',
+    ]);
     userCards.add('신한카드 ···· 1234');
   });
+  tearDown(() => signedIn = false);
 
   testWidgets('logout asks first and cancel keeps the screen', (tester) async {
     await _pump(tester);
@@ -139,17 +182,31 @@ void main() {
     },
   );
 
+  testWidgets(
+    'withdraw hides the warning when every subscription is canceled',
+    (tester) async {
+      _serveSubscriptions(['CANCELED']);
+      await _pump(tester);
+      await _open(tester, '계정 관리');
+      await tester.tap(find.text('회원 탈퇴'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('진행 중인 정기 구독이 있어요.'), findsNothing);
+    },
+  );
+
   testWidgets('withdraw asks for confirmation before leaving', (tester) async {
-    hasSubscription = true;
+    // 서버에 진행 중(ACTIVE)인 데모 구독이 있을 때만 경고가 보인다
+    _serveSubscriptions(['CANCELED', 'ACTIVE']);
     await _pump(tester);
     await _open(tester, '계정 관리');
     await tester.tap(find.text('회원 탈퇴'));
     await tester.pumpAndSettle();
     // Figma 안내 4줄, 구독 경고, 이유 5개
     expect(find.textContaining('프로필 정보가 모두 삭제되고'), findsOneWidget);
-    expect(find.textContaining('보유 포인트 2,500P가 소멸해요.'), findsOneWidget);
+    // 구독 확인 때문에 로그인 상태라, 포인트를 아직 못 받았으면 ···P로 보인다(pointsLabel)
+    expect(find.textContaining('보유 포인트 ···P가 소멸해요.'), findsOneWidget);
     expect(find.textContaining('게시물·댓글·좋아요도 함께 삭제돼요'), findsOneWidget);
-    expect(find.textContaining('관계 법령에 따라'), findsOneWidget);
+    expect(find.textContaining('모의 주문 · 구독 기록도 함께 삭제돼요.'), findsOneWidget);
     expect(find.textContaining('진행 중인 정기 구독이 있어요.'), findsOneWidget);
     expect(find.text('정기 구독을 해지'), findsOneWidget);
     expect(find.text('기록하기 번거로워요'), findsOneWidget);

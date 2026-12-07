@@ -1,0 +1,430 @@
+import 'dart:convert';
+
+import 'package:capstone/core/api/auth_api.dart';
+import 'package:capstone/core/state/body_metrics.dart';
+import 'package:capstone/features/home/presentation/home_meal_sheet.dart';
+import 'package:capstone/features/shop/presentation/shop_tab.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
+/// 실제 브라우저를 띄우지 않고 어떤 주소를 어떤 방식으로 열었는지 기록한다.
+class _FakeLauncher extends Fake
+    with MockPlatformInterfaceMixin
+    implements UrlLauncherPlatform {
+  final opened = <(String, PreferredLaunchMode)>[];
+  bool result = true;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    opened.add((url, options.mode));
+    return result;
+  }
+}
+
+Map<String, Object?> _product(
+  int id,
+  String name, {
+  int price = 12900,
+  String type = '간식',
+  num? calories,
+}) => {
+  'id': id,
+  'name': name,
+  'type': type,
+  'price': price,
+  'seller': '컬리',
+  'productUrl': 'https://www.kurly.com/goods/$id',
+  'imageUrl': null,
+  'calories': calories,
+  'carbs': null,
+  'protein': null,
+  'fat': null,
+  'isActive': true,
+  'createdAt': '2026-12-04T00:00:00.000Z',
+};
+
+Map<String, Object?> _rec(Map<String, Object?> product, String reason) => {
+  'product': product,
+  'reason': reason,
+};
+
+http.Response _json(Object body, [int status = 200]) => http.Response.bytes(
+  utf8.encode(jsonEncode(body)),
+  status,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
+final _yogurt = _product(1, '그릭요거트 플레인 400g', calories: 380);
+final _chicken = _product(2, '닭가슴살 1kg', price: 62560, type: '식재료');
+final _mealkit = _product(3, '찹스테이크 밀키트', price: 9900, type: '밀키트');
+
+void main() {
+  late List<Uri> requests;
+  late http.Response Function() products;
+  late http.Response Function() recommendations;
+  late List<Map<String, Object?>> cart;
+  late _FakeLauncher launcher;
+
+  List<Uri> called(String path) => [
+    for (final uri in requests)
+      if (uri.path == path) uri,
+  ];
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({'access_token': 't'});
+    signedIn = true;
+    requests = [];
+    products = () => _json([_yogurt, _chicken, _mealkit]);
+    recommendations = () => _json([_rec(_chicken, '오늘 단백질이 부족해 채우기 좋아요')]);
+    apiClient = MockClient((request) async {
+      requests.add(request.url);
+      return switch (request.url.path) {
+        '/shop/products' => products(),
+        '/shop/recommendations' => recommendations(),
+        '/cart' when request.method == 'POST' => () {
+          final id = (jsonDecode(request.body) as Map)['productId'] as int;
+          final product = [
+            _yogurt,
+            _chicken,
+            _mealkit,
+          ].firstWhere((p) => p['id'] == id);
+          final line = cart.where((l) => l['productId'] == id).firstOrNull;
+          if (line != null) {
+            line['quantity'] = (line['quantity'] as int) + 1;
+          } else {
+            cart.add({
+              'id': cart.length + 1,
+              'productId': id,
+              'quantity': 1,
+              'product': product,
+            });
+          }
+          return _json(cart);
+        }(),
+        '/cart' => _json(cart),
+        _ => _json({'message': 'not found'}, 404),
+      };
+    });
+    cart = [];
+    launcher = _FakeLauncher();
+    UrlLauncherPlatform.instance = launcher;
+  });
+
+  tearDown(() => signedIn = false);
+
+  Future<void> pump(
+    WidgetTester tester, {
+    bool active = true,
+    Map<String, HomeMeal> todayMeals = const {},
+  }) async {
+    tester.view.physicalSize = const Size(402, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ShopTab(active: active, todayMeals: todayMeals),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Finder card(String name) => find.ancestor(
+    of: find.text(name),
+    matching: find.byWidgetPredicate(
+      (w) => w is Container && w.decoration is BoxDecoration,
+    ),
+  );
+
+  testWidgets('예전 쇼핑 탭 상단(제목·검색)과 목록(AI 패널·카테고리·정렬)을 그대로 보여 준다', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(find.text('쇼핑'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.textContaining('오늘 남은 칼로리'), findsOneWidget);
+    expect(find.text('카테고리 선택'), findsOneWidget);
+    expect(find.text('전체 상품'), findsOneWidget);
+    expect(find.text('상품 3개'), findsOneWidget);
+    expect(find.text('AI 추천순'), findsOneWidget);
+    expect(find.text('AI 추천 상품만 보기'), findsOneWidget);
+    // 지어낸 값은 없다
+    for (final fake in ['적합도', '최저가', '가격 비교', '할인', '별점']) {
+      expect(find.textContaining(fake), findsNothing, reason: fake);
+    }
+  });
+
+  testWidgets('AI 패널은 홈과 같은 목표·오늘 식단으로 남은 양을 계산한다', (tester) async {
+    const meals = <String, HomeMeal>{
+      '아침': (type: '아침', values: ['오트밀', '400', '60', '20', '10']),
+    };
+    await pump(tester, todayMeals: meals);
+    final macros = macroGoals;
+    String comma(int v) => v.toString().replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => ',',
+    );
+    expect(find.text(comma(calorieGoal - 400)), findsOneWidget);
+    expect(find.text('목표 ${comma(calorieGoal)} kcal'), findsOneWidget);
+    expect(find.text('${macros.carbs - 60}g 남음'), findsOneWidget);
+    expect(find.text('${macros.protein - 20}g 남음'), findsOneWidget);
+    expect(find.text('${macros.fat - 10}g 남음'), findsOneWidget);
+    expect(find.text('점심·저녁·간식'), findsOneWidget); // 아직 기록 안 한 끼니
+
+    // 서버에도 같은 목표를 보낸다
+    final query = called('/shop/recommendations').single.queryParameters;
+    expect(query['refresh'], 'false');
+    expect(query['calories'], '$calorieGoal');
+    expect(query['carbs'], '${macros.carbs}');
+    expect(query['protein'], '${macros.protein}');
+    expect(query['fat'], '${macros.fat}');
+  });
+
+  testWidgets('등록 상품 카드: 종류·이름·판매처·등록 시점 가격, 추천이면 AI 추천 태그와 이유', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(find.text('그릭요거트 플레인 400g'), findsOneWidget);
+    expect(find.text('380kcal'), findsOneWidget); // 있는 영양 값만
+    expect(find.textContaining('12,900원'), findsOneWidget);
+    expect(find.textContaining('62,560원'), findsOneWidget);
+    expect(find.text('컬리'), findsNWidgets(3));
+    expect(find.text('등록 시점 가격'), findsNWidgets(3));
+    expect(find.text('AI 추천'), findsOneWidget);
+    expect(find.text('오늘 단백질이 부족해 채우기 좋아요'), findsOneWidget);
+    // AI 추천순: 추천 상품이 맨 위
+    expect(
+      tester.getTopLeft(find.text('닭가슴살 1kg')).dy,
+      lessThan(tester.getTopLeft(find.text('그릭요거트 플레인 400g')).dy),
+    );
+  });
+
+  testWidgets('검색·카테고리·AI 추천만 보기·낮은 가격순', (tester) async {
+    await pump(tester);
+    await tester.enterText(find.byType(TextField), '요거트');
+    await tester.pumpAndSettle();
+    expect(find.text('상품 1개'), findsOneWidget);
+    expect(find.text('그릭요거트 플레인 400g'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('카테고리 선택'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('밀키트').last);
+    await tester.pumpAndSettle();
+    expect(find.text('상품 1개'), findsOneWidget);
+    expect(find.text('찹스테이크 밀키트'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('카테고리 선택'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('전체 상품').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text('상품 1개'), findsOneWidget);
+    expect(find.text('닭가슴살 1kg'), findsOneWidget);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('정렬 선택'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('낮은 가격순').last);
+    await tester.pumpAndSettle();
+    final ys = [
+      for (final name in ['찹스테이크 밀키트', '그릭요거트 플레인 400g', '닭가슴살 1kg'])
+        tester.getTopLeft(find.text(name)).dy,
+    ];
+    expect(ys, [...ys]..sort());
+  });
+
+  testWidgets('[장바구니 담기]: 배지와 하단 장바구니 바(개수·합계)가 바뀐다', (tester) async {
+    await pump(tester);
+    expect(find.text('장바구니 보기'), findsNothing); // 비어 있으면 바가 없다
+    Future<void> add(String name) async {
+      await tester.tap(
+        find.descendant(
+          of: card(name).first,
+          matching: find.widgetWithText(OutlinedButton, '장바구니 담기'),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await add('그릭요거트 플레인 400g');
+    await add('그릭요거트 플레인 400g');
+    await add('닭가슴살 1kg');
+    expect(find.text('장바구니 3개\n88,360원'), findsOneWidget); // 12,900×2 + 62,560
+    expect(find.text('장바구니 보기'), findsOneWidget);
+    final badge = tester.widget<Badge>(find.byType(Badge));
+    expect(badge.isLabelVisible, isTrue);
+    expect(
+      find.descendant(of: find.byType(Badge), matching: find.text('3')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 5)); // 토스트가 사라지게
+  });
+
+  testWidgets('장바구니 아이콘과 [앱에서 구매]는 탭바 없는 전체 화면으로 연다', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byTooltip('장바구니'));
+    await tester.pumpAndSettle();
+    expect(find.text('장바구니가 비어 있어요.'), findsOneWidget);
+    expect(find.byType(ShopTab), findsNothing); // 쇼핑 탭(과 그 위 화면)을 덮는다
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: card('닭가슴살 1kg').first,
+        matching: find.widgetWithText(FilledButton, '앱에서 구매'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('결제 확인'), findsOneWidget);
+    expect(find.text('모의 결제 · 실제로 돈이 빠져나가지 않아요'), findsOneWidget);
+    expect(find.text('결제하기 · 62,560원'), findsOneWidget); // 그 상품 1개
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: card('닭가슴살 1kg').first,
+        matching: find.text('정기 구독 (데모)'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('정기 구독'), findsOneWidget);
+    expect(find.text('첫 회 결제하기 · 62,560원'), findsOneWidget);
+  });
+
+  testWidgets('새로고침 버튼과 당겨서 새로고침은 refresh=true로 추천을 다시 부른다', (tester) async {
+    await pump(tester);
+    recommendations = () => _json([_rec(_mealkit, '오늘 칼로리가 남아 한 끼로 좋아요')]);
+    await tester.tap(find.byTooltip('새로 추천받기'));
+    await tester.pumpAndSettle();
+    expect(
+      called('/shop/recommendations').last.queryParameters['refresh'],
+      'true',
+    );
+    expect(find.text('오늘 칼로리가 남아 한 끼로 좋아요'), findsOneWidget);
+
+    final gesture = await tester.startGesture(
+      tester.getTopLeft(find.byType(ListView)) + const Offset(100, 20),
+    );
+    for (var i = 0; i < 25; i++) {
+      await gesture.moveBy(const Offset(0, 40));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up(); // 당겨서 새로고침
+    await tester.pumpAndSettle();
+    expect(called('/shop/recommendations'), hasLength(3));
+    expect(called('/shop/products'), hasLength(3));
+    expect(
+      called('/shop/recommendations').last.queryParameters['refresh'],
+      'true',
+    );
+  });
+
+  testWidgets('등록 상품이 없으면 안내를 보여 준다', (tester) async {
+    products = () => _json([]);
+    recommendations = () => _json([]);
+    await pump(tester);
+    expect(find.text('등록된 상품이 아직 없어요.'), findsOneWidget);
+  });
+
+  testWidgets('상품 불러오기 실패면 오류와 다시 시도를 보여 준다', (tester) async {
+    products = () => _json({'message': '잠시 후 다시 시도해 주세요.'}, 500);
+    await pump(tester);
+    expect(find.text('잠시 후 다시 시도해 주세요.'), findsOneWidget);
+
+    products = () => _json([_yogurt]);
+    await tester.tap(find.text('다시 시도'));
+    await tester.pumpAndSettle();
+    expect(find.text('그릭요거트 플레인 400g'), findsOneWidget);
+  });
+
+  testWidgets('AI 추천만 실패하면 상품 목록은 보이고 추천만 다시 받을 수 있다', (tester) async {
+    recommendations = () => _json({'message': 'AI 추천을 잠시 쓸 수 없어요.'}, 503);
+    await pump(tester);
+    expect(find.text('그릭요거트 플레인 400g'), findsOneWidget);
+    expect(find.text('AI 추천을 잠시 쓸 수 없어요.'), findsOneWidget);
+
+    recommendations = () => _json([_rec(_yogurt, '간식으로 곁들이기 좋아요')]);
+    await tester.tap(find.text('AI 추천 다시 받기'));
+    await tester.pumpAndSettle();
+    expect(find.text('간식으로 곁들이기 좋아요'), findsOneWidget);
+  });
+
+  testWidgets('로그인이 만료되면(401) 다시 로그인하라고 안내한다', (tester) async {
+    products = () => _json({'message': '로그인이 필요해요.'}, 401);
+    await pump(tester);
+    expect(find.text('로그인이 만료됐어요. 다시 로그인해 주세요.'), findsOneWidget);
+  });
+
+  testWidgets('로그인 전에는 서버를 부르지 않고 안내만 한다', (tester) async {
+    signedIn = false;
+    await pump(tester);
+    expect(find.text('로그인하면 등록 상품과 AI 추천을 볼 수 있어요.'), findsOneWidget);
+    expect(requests, isEmpty);
+  });
+
+  testWidgets('탭을 처음 열 때(active) 불러온다', (tester) async {
+    await pump(tester, active: false);
+    expect(requests, isEmpty);
+    await pump(tester, active: true);
+    expect(called('/shop/products'), hasLength(1));
+    expect(called('/shop/recommendations'), hasLength(1));
+  });
+
+  testWidgets('[홈페이지에서 보기]는 인앱 브라우저, [외부에서 열기]는 외부 앱으로 연다', (tester) async {
+    products = () => _json([_yogurt]);
+    recommendations = () => _json([]);
+    await pump(tester);
+    await tester.tap(find.text('홈페이지에서 보기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('외부에서 열기'));
+    await tester.pumpAndSettle();
+    expect(launcher.opened, [
+      ('https://www.kurly.com/goods/1', PreferredLaunchMode.inAppBrowserView),
+      (
+        'https://www.kurly.com/goods/1',
+        PreferredLaunchMode.externalApplication,
+      ),
+    ]);
+  });
+
+  testWidgets('페이지를 열 수 없으면 멈추지 않고 안내한다', (tester) async {
+    products = () => _json([_yogurt]);
+    recommendations = () => _json([]);
+    launcher.result = false;
+    await pump(tester);
+    await tester.tap(find.text('홈페이지에서 보기'));
+    await tester.pumpAndSettle();
+    // 인앱 브라우저가 안 되면 외부 브라우저로 한 번 더 시도한 뒤 안내
+    expect(launcher.opened.map((e) => e.$2), [
+      PreferredLaunchMode.inAppBrowserView,
+      PreferredLaunchMode.externalApplication,
+    ]);
+    expect(find.text('페이지를 열 수 없어요. 인터넷 연결을 확인해 주세요.'), findsOneWidget);
+  });
+
+  test('https가 아닌 주소는 열지 않는다', () async {
+    expect(
+      await openProductPage(
+        'http://example.com',
+        LaunchMode.externalApplication,
+      ),
+      isFalse,
+    );
+    expect(launcher.opened, isEmpty);
+  });
+}

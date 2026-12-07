@@ -6,6 +6,7 @@ import '../../features/home/presentation/home_screens.dart';
 import '../../features/onboarding/presentation/onboarding_screens.dart';
 import '../../features/profile/presentation/profile_screens.dart';
 import '../../features/records/presentation/records_screens.dart';
+import '../../features/shop/presentation/order_history_screen.dart';
 import '../../features/shopping/presentation/shopping_screens.dart';
 import '../../features/social/presentation/social_screens.dart';
 
@@ -29,7 +30,8 @@ abstract final class AppRoutes {
   static const cart = '/shopping/cart';
   static const checkout = '/shopping/checkout';
   static const orderComplete = '/shopping/order-complete';
-  static const orders = '/shopping/orders';
+  // 새 주문 · 구독 내역(서버 주문·데모 구독). 예전 가짜 주문 내역 경로(/shopping/orders)는 지웠다.
+  static const orderHistory = '/shop/orders';
   static const profile = '/profile';
   static const bodyMetrics = '/profile/body-metrics';
   static const aiSettings = '/profile/ai-settings';
@@ -54,10 +56,9 @@ abstract final class AppRoutes {
     socialFeed: (_) => const SocialFeedScreen(),
     crewExplore: (_) => const CrewExploreScreen(),
     shopping: (_) => const ShoppingHomeScreen(),
-    cart: (_) => const CartScreen(),
-    checkout: (_) => const CheckoutScreen(),
-    orderComplete: (_) => const OrderCompleteScreen(),
-    orders: (_) => const OrdersScreen(),
+    // 기존 가짜 결제 화면(CartScreen, CheckoutScreen, OrderCompleteScreen, OrdersScreen)은 지우지 않고 경로 연결만 끊었다.
+    // 새 주문 · 구독 내역. 프로필 "주문 · 구독 내역"과 탈퇴 화면 링크가 쓴다.
+    orderHistory: (_) => const OrderHistoryScreen(),
     profile: (_) => const ProfileScreen(),
     bodyMetrics: (_) => const BodyMetricsScreen(),
     aiSettings: (_) => const AiSettingsScreen(),

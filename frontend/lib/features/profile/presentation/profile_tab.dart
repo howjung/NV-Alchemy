@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart';
+import '../../../core/api/shop_api.dart' show fetchSubscriptions;
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/input_rules.dart';
 import '../../../core/state/moderation.dart';
@@ -249,8 +250,9 @@ class _ProfileTabState extends State<ProfileTab> {
             _group('쇼핑', [
               _row(
                 '주문 · 구독 내역',
+                // 새 주문 · 구독 내역 화면(OrderHistoryScreen, GET /orders)으로 연다
                 widget.onOrders ??
-                    () => Navigator.pushNamed(context, AppRoutes.orders),
+                    () => Navigator.pushNamed(context, AppRoutes.orderHistory),
                 icon: Icons.receipt_long_outlined,
               ),
               _row(
@@ -1560,6 +1562,20 @@ class _ProfileTabState extends State<ProfileTab> {
     var deleting = false;
     var password = '';
     String? reason;
+    // 서버에 진행 중(ACTIVE)인 데모 구독이 있을 때만 "정기 구독 해지" 안내를 보여 준다
+    final activeSubscription = ValueNotifier(false);
+    Future<void> checkSubscription() async {
+      if (!signedIn) return;
+      try {
+        activeSubscription.value = (await fetchSubscriptions()).any(
+          (s) => s.status == 'ACTIVE',
+        );
+      } catch (_) {
+        // 확인하지 못하면 안내를 띄우지 않는다
+      }
+    }
+
+    checkSubscription();
     final form = GlobalKey<FormState>();
     Navigator.push<void>(
       context,
@@ -1591,12 +1607,14 @@ class _ProfileTabState extends State<ProfileTab> {
                     const TextSpan(text: '가 소멸해요.'),
                   ]),
                   _bullet([const TextSpan(text: '작성한 게시물·댓글·좋아요도 함께 삭제돼요.')]),
-                  _bullet([
-                    const TextSpan(text: '주문 · 결제 기록은 관계 법령에 따라 일정 기간 보관돼요.'),
-                  ]),
+                  // 서버가 탈퇴할 때 장바구니·주문·구독도 지운다(users.service remove)
+                  _bullet([const TextSpan(text: '모의 주문 · 구독 기록도 함께 삭제돼요.')]),
                 ]),
-                if (hasSubscription)
-                  Padding(
+                ValueListenableBuilder<bool>(
+                  valueListenable: activeSubscription,
+                  builder: (context, active, child) =>
+                      active ? child! : const SizedBox.shrink(),
+                  child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Text.rich(
                       TextSpan(
@@ -1610,10 +1628,14 @@ class _ProfileTabState extends State<ProfileTab> {
                             alignment: PlaceholderAlignment.baseline,
                             baseline: TextBaseline.alphabetic,
                             child: GestureDetector(
-                              onTap: () => Navigator.pushNamed(
-                                context,
-                                AppRoutes.orders,
-                              ),
+                              // 해지하고 돌아오면 다시 확인해서 안내를 지운다
+                              onTap: () async {
+                                await Navigator.pushNamed(
+                                  context,
+                                  AppRoutes.orderHistory,
+                                );
+                                await checkSubscription();
+                              },
                               child: const Text(
                                 '정기 구독을 해지',
                                 style: TextStyle(
@@ -1629,6 +1651,7 @@ class _ProfileTabState extends State<ProfileTab> {
                       ),
                     ),
                   ),
+                ),
                 _group('떠나시는 이유 (선택)', [
                   for (final item in [
                     '기록하기 번거로워요',
