@@ -38,22 +38,28 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
-    // 로그인 로고를 미리 받아 둔다. 안 그러면 웹에서 마스코트가 날아가는 동안 로고가 비어 보인다
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        precacheImage(
-          const AssetImage('assets/images/antifreeze_character.png'),
-          context,
-        );
-      }
-    });
     _start();
   }
 
   // 로그인을 되살리는 동안 스플래시를 로딩 화면으로 쓴다(새로고침 때 예시 데이터가 보이지 않게).
   Future<void> _start() async {
+    final session = restoreSession().catchError((_) => false);
+    // 웹은 그림을 늦게 받아서, 바로 시작하면 빈 화면 동안 연출 시간이 흘러가 버린다.
+    // 스플래시 그림과 로그인 로고(마스코트가 날아갈 자리)를 다 받은 뒤 한 번 그리고 시작한다.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    await Future.wait([
+      for (final part in ['body', 'face', 'eyes'])
+        SvgAssetLoader('assets/images/splash_$part.svg').loadBytes(context),
+      precacheImage(
+        const AssetImage('assets/images/antifreeze_character.png'),
+        context,
+      ),
+    ]).catchError((_) => <Object>[]);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
     final restored = await Future.wait([
-      restoreSession().catchError((_) => false),
+      session,
       // 연출이 끝난 뒤 완성된 화면을 잠깐 보여 주고 넘어간다
       _t.forward().orCancel.then(
         (_) => Future.delayed(const Duration(milliseconds: 1200), () => true),
