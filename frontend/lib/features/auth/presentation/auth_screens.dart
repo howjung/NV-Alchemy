@@ -30,7 +30,7 @@ class _SplashScreenState extends State<SplashScreen>
   // 스플래시는 몇 초짜리 브랜드 연출이라 그 설정과 상관없이 원래 속도로 보여 준다.
   late final _t = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 4000),
+    duration: const Duration(milliseconds: 3200),
     animationBehavior: AnimationBehavior.preserve,
   );
 
@@ -65,7 +65,7 @@ class _SplashScreenState extends State<SplashScreen>
       session,
       // 연출이 끝난 뒤 완성된 화면을 잠깐 보여 주고 넘어간다
       _t.forward().orCancel.then(
-        (_) => Future.delayed(const Duration(milliseconds: 1200), () => true),
+        (_) => Future.delayed(const Duration(milliseconds: 900), () => true),
         onError: (_) => true,
       ),
     ]).then((r) => r.first);
