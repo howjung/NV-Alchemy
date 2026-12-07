@@ -1,5 +1,6 @@
 import 'package:capstone/app/antifreeze_app.dart';
 import 'package:capstone/core/widgets/app_screen_frame.dart';
+import 'package:capstone/features/auth/presentation/auth_screens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,6 +26,28 @@ void main() {
     }
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(Hero), findsWidgets); // 전환 중 마스코트 비행
+    await tester.pumpAndSettle();
+    expect(find.text('다시 만나서 반가워요'), findsOneWidget);
+  });
+
+  testWidgets('splash keeps its length when reduce motion is on', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const AntifreezeApp());
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await tester.pump();
+    // 5%로 줄었다면 0.2초 연출 + 1.2초 머무름 뒤 이미 로그인 화면이다
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('다시 만나서 반가워요'), findsNothing);
+    expect(find.byType(SplashScreen), findsOneWidget);
+    for (var i = 0; i < 25; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     await tester.pumpAndSettle();
     expect(find.text('다시 만나서 반가워요'), findsOneWidget);
   });

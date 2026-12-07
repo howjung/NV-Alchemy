@@ -26,9 +26,12 @@ class SplashScreen extends StatefulWidget {
 // 끝나면 원형으로 번지며 다음 화면이 열리고, 로그인으로 갈 땐 마스코트가 로고 자리로 날아간다(Hero).
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
+  // '동작 줄이기'가 켜진 기기에서는 Flutter가 애니메이션을 5% 길이로 줄인다.
+  // 스플래시는 몇 초짜리 브랜드 연출이라 그 설정과 상관없이 원래 속도로 보여 준다.
   late final _t = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 4000),
+    animationBehavior: AnimationBehavior.preserve,
   );
 
   // 타임라인(0~1)
@@ -70,7 +73,7 @@ class _SplashScreenState extends State<SplashScreen>
     final target = restored ? AppRoutes.home : AppRoutes.login;
     Navigator.pushReplacement(
       context,
-      PageRouteBuilder<void>(
+      _PreservedRoute<void>(
         settings: RouteSettings(name: target),
         transitionDuration: const Duration(milliseconds: 900),
         pageBuilder: (context, _, _) => AppRoutes.routes[target]!(context),
@@ -390,6 +393,25 @@ class _SplashScanPainter extends CustomPainter {
 }
 
 /// 화면 가운데에서 [fraction]만큼 커진 원 모양으로 자른다(1이면 화면 전체).
+/// 스플래시 → 다음 화면 전환(마스코트 비행 포함)도 '동작 줄이기'와 상관없이 원래 속도로.
+class _PreservedRoute<T> extends PageRouteBuilder<T> {
+  _PreservedRoute({
+    required super.pageBuilder,
+    required super.transitionsBuilder,
+    required super.transitionDuration,
+    super.settings,
+  });
+
+  @override
+  AnimationController createAnimationController() => AnimationController(
+    duration: transitionDuration,
+    reverseDuration: reverseTransitionDuration,
+    debugLabel: debugLabel,
+    vsync: navigator!,
+    animationBehavior: AnimationBehavior.preserve,
+  );
+}
+
 class _CircleReveal extends CustomClipper<Path> {
   const _CircleReveal(this.fraction);
 
