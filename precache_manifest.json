@@ -1,0 +1,437 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "url": "assets/AssetManifest.169bcb86.bin",
+      "hash": "169bcb86",
+      "size": 4556,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/AssetManifest.bin.5f6e53e1.json",
+      "hash": "5f6e53e1",
+      "size": 6078,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/FontManifest.a254619c.json",
+      "hash": "a254619c",
+      "size": 311,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/NOTICES.82aff3c4",
+      "hash": "82aff3c4",
+      "size": 1393486,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/fonts/NotoSansKR.194018e6.ttf",
+      "hash": "194018e6",
+      "size": 10414588,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/antifreeze_character.e9e2f74b.png",
+      "hash": "e9e2f74b",
+      "size": 1565127,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/antifreeze_logo.a560b3e8.png",
+      "hash": "a560b3e8",
+      "size": 5864,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_alert_0.e627a3ad.svg",
+      "hash": "e627a3ad",
+      "size": 522,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_alert_1.6495ed37.svg",
+      "hash": "6495ed37",
+      "size": 1131,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_alert_2.912042db.svg",
+      "hash": "912042db",
+      "size": 619,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_alert_3.1b598076.svg",
+      "hash": "1b598076",
+      "size": 1322,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_alert_4.38ba792d.svg",
+      "hash": "38ba792d",
+      "size": 1082,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_mascot.717cce9f.svg",
+      "hash": "717cce9f",
+      "size": 5551,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_mascot_done.d1cb376e.svg",
+      "hash": "d1cb376e",
+      "size": 5209,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_mascot_done_gold.462bc6b4.svg",
+      "hash": "462bc6b4",
+      "size": 6698,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_mascot_frozen.cbc89734.svg",
+      "hash": "cbc89734",
+      "size": 4414,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_mascot_gold.7217fb9b.svg",
+      "hash": "7217fb9b",
+      "size": 4951,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_mascot_missed1.c66f9baa.svg",
+      "hash": "c66f9baa",
+      "size": 8077,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_mascot_missed2.361c5727.svg",
+      "hash": "361c5727",
+      "size": 7455,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_mascot_missed3.16467c82.svg",
+      "hash": "16467c82",
+      "size": 5584,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_shore.00a74d23.svg",
+      "hash": "00a74d23",
+      "size": 422,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_wave.16135418.svg",
+      "hash": "16135418",
+      "size": 944,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_wave_missed1.aa7ad515.svg",
+      "hash": "aa7ad515",
+      "size": 944,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_wave_missed2.5ab1e699.svg",
+      "hash": "5ab1e699",
+      "size": 944,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/home_wave_missed3.be0d93a2.svg",
+      "hash": "be0d93a2",
+      "size": 944,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/notifications_mascot.88af3140.svg",
+      "hash": "88af3140",
+      "size": 3236,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/profile_chart_0.521db788.svg",
+      "hash": "521db788",
+      "size": 327,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/profile_chart_1.a19d2d29.svg",
+      "hash": "a19d2d29",
+      "size": 413,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/profile_chart_2.0077c3f2.svg",
+      "hash": "0077c3f2",
+      "size": 419,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/shop_0.6ea9ab21.svg",
+      "hash": "6ea9ab21",
+      "size": 1223,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/shop_1.dffef4f0.svg",
+      "hash": "dffef4f0",
+      "size": 794,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/shop_2.9d2a35ee.svg",
+      "hash": "9d2a35ee",
+      "size": 1014,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/shop_3.f6a623be.svg",
+      "hash": "f6a623be",
+      "size": 1219,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/shop_4.9fbb1b6a.svg",
+      "hash": "9fbb1b6a",
+      "size": 517,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_0.a247737d.svg",
+      "hash": "a247737d",
+      "size": 1171,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_1.857b47c8.svg",
+      "hash": "857b47c8",
+      "size": 1320,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_10.189f238f.svg",
+      "hash": "189f238f",
+      "size": 1354,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_11.d6dd6577.svg",
+      "hash": "d6dd6577",
+      "size": 1493,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_12.a63bb505.svg",
+      "hash": "a63bb505",
+      "size": 1180,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_13.72679eda.svg",
+      "hash": "72679eda",
+      "size": 1322,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_14.618906a8.svg",
+      "hash": "618906a8",
+      "size": 1496,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_15.88af3140.svg",
+      "hash": "88af3140",
+      "size": 3236,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_2.ea5d6fce.svg",
+      "hash": "ea5d6fce",
+      "size": 1495,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_3.ca29d6cd.svg",
+      "hash": "ca29d6cd",
+      "size": 1177,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_4.af5d243e.svg",
+      "hash": "af5d243e",
+      "size": 1352,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_5.fd031bab.svg",
+      "hash": "fd031bab",
+      "size": 1495,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_6.88561df3.svg",
+      "hash": "88561df3",
+      "size": 1178,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_7.b7670e83.svg",
+      "hash": "b7670e83",
+      "size": 1321,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_8.2012ab88.svg",
+      "hash": "2012ab88",
+      "size": 1496,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_9.cb0830ef.svg",
+      "hash": "cb0830ef",
+      "size": 1179,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_comment.daa72922.svg",
+      "hash": "daa72922",
+      "size": 415,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_flame.9aade396.svg",
+      "hash": "9aade396",
+      "size": 768,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/social_like.e9e43d76.svg",
+      "hash": "e9e43d76",
+      "size": 873,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/splash_body.502326c2.svg",
+      "hash": "502326c2",
+      "size": 1414,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/splash_eyes.f15a3bbf.svg",
+      "hash": "f15a3bbf",
+      "size": 1457,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/splash_face.6fae1ca8.svg",
+      "hash": "6fae1ca8",
+      "size": 1072,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/splash_mascot.8df69f60.svg",
+      "hash": "8df69f60",
+      "size": 3608,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/fonts/MaterialIcons-Regular.c0ac3e19.otf",
+      "hash": "c0ac3e19",
+      "size": 8976,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/packages/cupertino_icons/assets/CupertinoIcons.9d8d1c5e.ttf",
+      "hash": "9d8d1c5e",
+      "size": 844,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/shaders/ink_sparkle.2dca5ab9.frag",
+      "hash": "2dca5ab9",
+      "size": 8890,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/shaders/stretch_effect.ab412f07.frag",
+      "hash": "ab412f07",
+      "size": 6737,
+      "urlHashed": true
+    },
+    {
+      "url": "favicon.png",
+      "hash": "7ab2525f",
+      "size": 917,
+      "urlHashed": false
+    },
+    {
+      "url": "flutter.js",
+      "hash": "d2e7708f",
+      "size": 13169,
+      "urlHashed": false
+    },
+    {
+      "url": "flutter_bootstrap.js",
+      "hash": "acb44af0",
+      "size": 14582,
+      "urlHashed": false
+    },
+    {
+      "url": "icons/Icon-192.png",
+      "hash": "3dce9907",
+      "size": 5292,
+      "urlHashed": false
+    },
+    {
+      "url": "icons/Icon-512.png",
+      "hash": "baccb205",
+      "size": 8252,
+      "urlHashed": false
+    },
+    {
+      "url": "icons/Icon-maskable-192.png",
+      "hash": "d2c842e2",
+      "size": 5594,
+      "urlHashed": false
+    },
+    {
+      "url": "icons/Icon-maskable-512.png",
+      "hash": "6aee06cd",
+      "size": 20998,
+      "urlHashed": false
+    },
+    {
+      "url": "index.html",
+      "hash": "f9e0649e",
+      "size": 1504,
+      "urlHashed": false
+    },
+    {
+      "url": "main.dart.89b29625.js",
+      "hash": "89b29625",
+      "size": 4061669,
+      "urlHashed": true
+    },
+    {
+      "url": "manifest.json",
+      "hash": "0a6c9bec",
+      "size": 912,
+      "urlHashed": false
+    },
+    {
+      "url": "version.json",
+      "hash": "caafac24",
+      "size": 86,
+      "urlHashed": false
+    }
+  ]
+}
