@@ -28,7 +28,7 @@ class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final _t = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 3200),
+    duration: const Duration(milliseconds: 4000),
   );
 
   // 타임라인(0~1)
@@ -45,7 +45,11 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _start() async {
     final restored = await Future.wait([
       restoreSession().catchError((_) => false),
-      _t.forward().orCancel.then((_) => true, onError: (_) => true),
+      // 연출이 끝난 뒤 완성된 화면을 잠깐 보여 주고 넘어간다
+      _t.forward().orCancel.then(
+        (_) => Future.delayed(const Duration(milliseconds: 1200), () => true),
+        onError: (_) => true,
+      ),
     ]).then((r) => r.first);
     if (!mounted) return;
     final target = restored ? AppRoutes.home : AppRoutes.login;
