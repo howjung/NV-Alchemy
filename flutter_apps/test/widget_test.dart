@@ -20,7 +20,7 @@ void main() {
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
     await tester.pump();
-    // 연출 4초 + 완성 화면 1.2초 뒤 전환이 시작된다(한 번에 건너뛰면 대기 타이머를 놓쳐 나눠 진행)
+    // 연출 3.2초 + 완성 화면 0.9초 뒤 전환이 시작된다(한 번에 건너뛰면 대기 타이머를 놓쳐 나눠 진행)
     for (var i = 0; i < 53; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -39,7 +39,7 @@ void main() {
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
     await tester.pump();
-    // 5%로 줄었다면 0.2초 연출 + 1.2초 머무름 뒤 이미 로그인 화면이다
+    // 5%로 줄었다면 0.16초 연출 + 0.9초 머무름 뒤 이미 로그인 화면이다
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
