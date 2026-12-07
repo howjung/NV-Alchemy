@@ -1,0 +1,18 @@
+# 비밀값
+.env
+.env.*
+!.env.example
+
+# 설치·빌드 결과
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+build/
+.dart_tool/
+
+# 에디터·OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
