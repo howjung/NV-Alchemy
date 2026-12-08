@@ -56,6 +56,7 @@ npm run build
 npm run start:dev          # 개발 서버
 npm test                   # 단위 테스트 (Jest)
 npm run seed:products      # data/products.csv를 product 테이블에 넣기
+npm run points:grant -- <이메일> <포인트>   # 시연용 포인트 적립 (point_usage)
 
 # frontend
 cd frontend
@@ -68,7 +69,7 @@ flutter test
 바꾼 다음에는 네 가지 검사가 모두 통과하는지 확인하고 커밋합니다:
 `flutter analyze`(팀 원본의 info 1건 `home_sync_test.dart:1046`만 허용), `flutter test`, `npm run build`, `npm test`.
 
-## 진행 상황 (2026-12-08 기준)
+## 진행 상황 (2026-12-08 기준, 작업 3까지)
 
 **끝난 작업** (모두 로컬 커밋, push 안 함)
 
@@ -79,12 +80,12 @@ flutter test
 | `b4cf913` | 상품 사진 `assets/images/products/photos/p01~p16.jpg`(판매처 대표 이미지, 수업 발표용·상용 아님). 정사각형은 cover, 가로로 긴 사진은 contain+흰 배경. 쇼핑 탭에 출처 표시. 원본은 `frontend/assets_src/`(gitignore) |
 | `7a3f580` | 상품 상세 화면 `product_detail_screen.dart`. 카드 전체 탭 → 상세, 카드에는 [장바구니 담기]만 |
 | `e5518f4` | 장바구니: 공유 상태 `core/state/shop_cart.dart`(판매 중 상품 수량 합계), 빨간 배지 `CartIconButton`, 담기 알림 [장바구니 보기](`showAppToast` 선택 버튼), 하단 바 "N개 담김 · 합계 [이동하기]" |
+| `495bf89` | 작업 3 포인트 사용: `point_usage` 테이블(사용 -, 환급·시연용 적립 +), 잔액 = 기록일×5 + 크루 리워드 + point_usage (`streak/point-balance.ts`). `POST /orders/:id/pay { usePoints }` 1P=1원, 초과 시 400, user 줄 잠금 + 한 트랜잭션, `order.pointsUsed`·응답 `payAmount`. 결제 화면 포인트 칸·[전액 사용]. `npm run points:grant` |
 
-테스트 개수: flutter 187개, npm 112개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다.
+테스트 개수: flutter 191개, npm 125개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다 (2026-12-08 시연용 3000P 적립, 잔액 3005P).
 
 **남은 작업** (각각 계획부터 보여 주고 승인받기)
 
-1. **작업 3 포인트 사용:** 결제 화면에서 보유 포인트 조회, 사용할 포인트 입력·전액 사용. 1P = 1원, 결제 금액을 넘을 수 없음. 차감은 서버가 계산하고 트랜잭션으로 처리. 주문 취소 시 사용 포인트 환급.
-2. **작업 4 주문 상세·배송 단계:** 주문 내역에서 주문을 누르면 상품 목록, 금액, 사용 포인트, 배송 단계(주문 완료 → 배송 중 → 배송 완료). 배송 단계는 결제 시각 기준으로 시간이 지나면 바뀌는 모의 방식.
-3. **영양 정보 채우기:** 16개 상품 모두 `products.csv`의 칼로리·탄단지 칸이 비어 있음(지어내지 않음, 확인된 값만).
-4. **Render 배포.**
+1. **작업 4 주문 상세·배송 단계·취소:** 주문 내역에서 주문을 누르면 상품 목록, 금액, 사용 포인트, 배송 단계(주문 완료 → 배송 중 → 배송 완료). 배송 단계는 결제 시각 기준으로 시간이 지나면 바뀌는 모의 방식. **주문 취소 + 포인트 환급도 여기서**: 취소 API가 아직 없음(`CANCELED` 상태만 정의). 취소 트랜잭션 안에서 `point_usage`에 `+pointsUsed / "주문 취소 환급"`(orderId 포함) 한 줄을 넣으면 됨.
+2. **영양 정보 채우기:** 16개 상품 모두 `products.csv`의 칼로리·탄단지 칸이 비어 있음(지어내지 않음, 확인된 값만).
+3. **Render 배포.**
