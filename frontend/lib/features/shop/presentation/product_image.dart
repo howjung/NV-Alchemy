@@ -74,12 +74,16 @@ class ProductImage extends StatelessWidget {
     required this.type,
     this.imageUrl,
     this.size = 72,
+    this.radius,
   });
 
   final String name;
   final String type;
   final String? imageUrl;
   final double size;
+
+  /// 모서리 둥글기. 없으면 크기의 21%(작은 카드 썸네일 모양).
+  final double? radius;
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +101,7 @@ class ProductImage extends StatelessWidget {
       image: true,
       label: '$name 이미지',
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(size * 0.21),
+        borderRadius: BorderRadius.circular(radius ?? size * 0.21),
         child: SizedBox.square(dimension: size, child: child),
       ),
     );

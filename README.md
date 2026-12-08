@@ -65,7 +65,7 @@ cd frontend
 flutter pub get
 flutter run -d chrome --dart-define=API_URL=http://localhost:3000
 flutter analyze
-flutter test               # 164개 테스트
+flutter test               # 177개 테스트
 ```
 
 `API_URL`을 넣지 않으면 기본값은 `http://localhost:3000`입니다 (`lib/core/api/auth_api.dart`).

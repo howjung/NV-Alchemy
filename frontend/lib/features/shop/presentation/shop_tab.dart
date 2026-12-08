@@ -1,6 +1,4 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart' show todayKst;
@@ -11,8 +9,9 @@ import '../../../core/widgets/app_overlays.dart';
 import '../../home/presentation/home_meal_sheet.dart'
     show HomeMeal, homeMealTypes;
 import 'checkout_screens.dart';
+import 'product_detail_screen.dart';
 import 'product_image.dart';
-import 'subscribe_screen.dart';
+import 'shop_ui.dart';
 
 // 예전 쇼핑 탭(shopping/presentation/shopping_tab.dart)의 화면 배치를 그대로 쓰고,
 // 내용은 서버에 등록된 상품과 AI 추천으로 채운다. 등록하지 않은 값(할인, 별점, 적합도 등)은 넣지 않는다.
@@ -36,28 +35,6 @@ String _comma(num value) => value.round().toString().replaceAllMapped(
 );
 
 String _won(int value) => '${_comma(value)}원';
-
-/// 상품 페이지를 연다. 열지 못하면 false (앱은 멈추지 않는다).
-/// 웹에는 인앱 브라우저가 없어 브라우저 기본 동작(새 탭)으로 연다.
-/// 웹은 버튼을 누른 직후에 열어야 팝업 차단을 피하므로 먼저 다른 확인을 하지 않는다.
-@visibleForTesting
-Future<bool> openProductPage(String url, LaunchMode mode) async {
-  final uri = Uri.tryParse(url);
-  if (uri == null || uri.scheme != 'https') return false;
-  if (kIsWeb) mode = LaunchMode.platformDefault;
-  try {
-    if (await launchUrl(uri, mode: mode)) return true;
-  } catch (_) {
-    // 아래에서 다른 방식으로 한 번 더 시도하거나 false
-  }
-  // 인앱 브라우저를 못 쓰는 기기면 외부 브라우저로 연다
-  if (!kIsWeb && mode == LaunchMode.inAppBrowserView) {
-    try {
-      return await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {}
-  }
-  return false;
-}
 
 /// 쇼핑 탭: 서버에 등록된 상품 목록 + AI가 오늘 식단에 맞춰 고른 추천.
 /// [active]가 처음 true가 될 때(탭을 처음 열 때) 불러온다.
@@ -205,13 +182,6 @@ class _ShopTabState extends State<ShopTab> {
       // 지난 추천이 있으면 그대로 두고 안내만 한다
       _recsError = items == null ? error : null;
     });
-  }
-
-  Future<void> _open(String url, LaunchMode mode) async {
-    final opened = await openProductPage(url, mode);
-    if (!opened && mounted) {
-      showAppToast(context, '페이지를 열 수 없어요. 인터넷 연결을 확인해 주세요.');
-    }
   }
 
   // ---- 화면 ----
@@ -504,7 +474,7 @@ class _ShopTabState extends State<ShopTab> {
     return _panel([
       Row(
         children: [
-          _tag('AI', ai: true),
+          shopTag('AI', ai: true),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -614,103 +584,77 @@ class _ShopTabState extends State<ShopTab> {
       if (p.protein case final v?) '단 ${_comma(v)}g',
       if (p.fat case final v?) '지 ${_comma(v)}g',
     ].join(' · ');
-    return _panel([
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ProductImage(name: p.name, type: p.type, imageUrl: p.imageUrl),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 5,
-                  runSpacing: 4,
-                  children: [
-                    _tag(p.type),
-                    if (reason != null) _tag('AI 추천', ai: true),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Text(p.name, style: _bold),
-                if (nutrition.isNotEmpty) Text(nutrition, style: _caption),
-                Text(p.seller, style: _caption),
-              ],
-            ),
-          ),
-        ],
-      ),
-      if (reason != null) ...[
-        const SizedBox(height: 10),
+    return _panel(
+      onTap: () => _push(ProductDetailScreen(product: p, reason: reason)),
+      [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('✦ ', style: TextStyle(color: _ai)),
+            ProductImage(name: p.name, type: p.type, imageUrl: p.imageUrl),
+            const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                reason,
-                style: const TextStyle(color: _ai, fontSize: 13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 5,
+                    runSpacing: 4,
+                    children: [
+                      shopTag(p.type),
+                      if (reason != null) shopTag('AI 추천', ai: true),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(p.name, style: _bold),
+                  if (nutrition.isNotEmpty) Text(nutrition, style: _caption),
+                  Text(p.seller, style: _caption),
+                ],
               ),
             ),
           ],
         ),
-      ],
-      const SizedBox(height: 12),
-      const Text('등록 시점 가격', style: _caption),
-      Text(
-        _won(p.price),
-        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-      ),
-      const SizedBox(height: 10),
-      Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
+        if (reason != null) ...[
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('✦ ', style: TextStyle(color: _ai)),
+              Expanded(
+                child: Text(
+                  reason,
+                  style: const TextStyle(color: _ai, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('등록 시점 가격', style: _caption),
+                  Text(
+                    _won(p.price),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            OutlinedButton(
               onPressed: _adding == p.id ? null : () => _addToCart(p),
               child: const Text('장바구니 담기'),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: FilledButton(
-              onPressed: () =>
-                  _push(ShopCheckoutScreen(lines: [(product: p, quantity: 1)])),
-              child: const Text('앱에서 구매'),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          onPressed: () => _push(SubscribeScreen(product: p)),
-          icon: const Icon(Icons.autorenew, size: 18),
-          label: const Text('정기 구독 (데모)'),
+          ],
         ),
-      ),
-      const Padding(
-        padding: EdgeInsets.only(top: 4),
-        child: Text('앱 구매·구독은 모의 결제예요 (실제로 돈이 빠져나가지 않아요)', style: _caption),
-      ),
-      Row(
-        children: [
-          TextButton.icon(
-            onPressed: () => _open(p.productUrl, LaunchMode.inAppBrowserView),
-            icon: const Icon(Icons.storefront_outlined, size: 16),
-            label: const Text('홈페이지에서 보기'),
-          ),
-          const Spacer(),
-          TextButton.icon(
-            onPressed: () =>
-                _open(p.productUrl, LaunchMode.externalApplication),
-            icon: const Icon(Icons.open_in_new, size: 16),
-            label: const Text('외부에서 열기'),
-          ),
-        ],
-      ),
-    ]);
+      ],
+    );
   }
 
   /// 하단 장바구니 바(담은 상품이 있을 때). 예전 쇼핑 탭과 같은 모양.
@@ -769,34 +713,33 @@ class _ShopTabState extends State<ShopTab> {
 
 // ---- 예전 쇼핑 탭과 같은 모양의 작은 부품 ----
 
-Widget _panel(List<Widget> children) => Container(
-  width: double.infinity,
-  padding: const EdgeInsets.all(14),
-  decoration: BoxDecoration(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(20),
-  ),
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: children,
-  ),
-);
-
-Widget _tag(String label, {bool ai = false}) => Container(
-  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-  decoration: BoxDecoration(
-    color: ai ? const Color(0xFFEEEDFC) : _chip,
-    borderRadius: BorderRadius.circular(5),
-  ),
-  child: Text(
-    label,
-    style: TextStyle(
-      color: ai ? _ai : _muted,
-      fontSize: 11,
-      fontWeight: FontWeight.w700,
+/// 흰 둥근 상자. onTap이 있으면 상자 전체를 누를 수 있다(상품 카드 → 상세 화면).
+Widget _panel(List<Widget> children, {VoidCallback? onTap}) {
+  final content = Padding(
+    padding: const EdgeInsets.all(14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
     ),
-  ),
-);
+  );
+  return Container(
+    width: double.infinity,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: onTap == null
+        ? content
+        : Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: onTap,
+              child: content,
+            ),
+          ),
+  );
+}
 
 Widget _menuLabel(
   String text, {
