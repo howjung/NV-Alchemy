@@ -86,8 +86,9 @@ flutter test
 | `3459d7f` | 묶음 B 시연 품질: 하단 탭바 최대 폭 402, 카테고리 메뉴 폭 맞춤, 사진 1280px·화질 85 + 서버 한도 5MB(413 한국어, `photo-upload.ts`), 입력 검사 오류 한 문장(`validation-error.ts`), 피드 새로고침 실패 알림, 크루 미리보기 사진 캐시, 폭 320·360·412 넘침 테스트(`screen_width_test.dart`, 앱 글꼴로 측정) |
 | `373089e` | 영양 정보: CSV 선택 칸 `영양기준` → `product.nutritionBasis`(seed는 칸이 있을 때만 비교). 16개 값 입력(p16 SSG, 나머지 FatSecret, p04~p09 빈칸). 상세 "100g당 영양 정보" + 참고용 안내, 추천 이유·Gemini 상품 줄에 기준량. `PhotoUpload(maxMb)`로 `POST /ai/food` 10MB 초과 413 한국어 안내 |
 | `2e45b9d` | 주문·배송 알림(`orders/order-notify.ts`, link `order/<id>`): 결제 완료·주문 취소(+환급 P)는 그 트랜잭션에서, 배송 시작·완료는 **열 때 만들기**(GET /notifications·/orders·/orders/:id), 시각은 실제 단계 시각. `order.notifiedStage`(0 기능 전 주문·1 결제·2 배송 시작·3 완료)를 조건부로 올려 중복 방지. `user.alertShop` = 팀 "배송" 스위치(끄면 만들지 않고 단계만 올림, 목록에서도 거름). 알림 종류는 link로 식단(null)·크루·쇼핑(`order/…`), 목록은 createdAt 순. 앱: 배송 아이콘(8), 누르면 주문 상세 |
+| `8356335` | 밀키트 p04~p09 추정 영양 정보(지니어트·FatSecret 일반값, 영양기준 "… 추정"). 상세는 추정 안내 문구, 추천은 추정값으로 영양 특징 표현 금지(`isEstimated`, `nutritionClaims`), 수치에는 "추정" 필수 |
 
-테스트 개수: flutter 232개, npm 156개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다 (2026-12-08 시연용 3000P 적립, 잔액 3005P).
+테스트 개수: flutter 234개, npm 160개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다 (2026-12-08 시연용 3000P 적립, 잔액 3005P).
 
 **남은 작업** (각각 계획부터 보여 주고 승인받기)
 
