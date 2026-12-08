@@ -11,6 +11,7 @@ import '../../../core/widgets/app_overlays.dart';
 import '../../home/presentation/home_meal_sheet.dart'
     show HomeMeal, homeMealTypes;
 import 'checkout_screens.dart';
+import 'product_image.dart';
 import 'subscribe_screen.dart';
 
 // 예전 쇼핑 탭(shopping/presentation/shopping_tab.dart)의 화면 배치를 그대로 쓰고,
@@ -611,7 +612,7 @@ class _ShopTabState extends State<ShopTab> {
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _thumb(p.type),
+          ProductImage(name: p.name, type: p.type, imageUrl: p.imageUrl),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -790,26 +791,6 @@ Widget _tag(String label, {bool ai = false}) => Container(
     ),
   ),
 );
-
-/// 상품 사진은 등록하지 않았으므로 종류 아이콘으로 대신한다.
-Widget _thumb(String type) {
-  final (color, icon) = switch (type) {
-    '식재료' => (const Color(0xFFE2F1F3), Icons.egg_alt_outlined),
-    '밀키트' => (const Color(0xFFF3EDDD), Icons.soup_kitchen_outlined),
-    '간식' => (const Color(0xFFEAF1ED), Icons.cookie_outlined),
-    _ => (const Color(0xFFE2F1F3), Icons.shopping_bag_outlined),
-  };
-  return Container(
-    width: 72,
-    height: 72,
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(15),
-    ),
-    alignment: Alignment.center,
-    child: Icon(icon, size: 32, color: _green),
-  );
-}
 
 Widget _menuLabel(
   String text, {

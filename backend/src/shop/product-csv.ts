@@ -12,10 +12,17 @@ export type ProductInput = {
   carbs: number | null;
   protein: number | null;
   fat: number | null;
+  // 앱에 넣은 이미지(assets/…) 또는 https 이미지 주소. 비면 null.
+  // undefined는 CSV에 이미지URL 칸이 없다는 뜻이라 DB 값을 건드리지 않는다.
+  imageUrl?: string | null;
 };
 
 // DB에 이미 있는 상품 중 비교에 필요한 칸
-export type ExistingProduct = ProductInput & { id: number; isActive: boolean };
+export type ExistingProduct = Omit<ProductInput, 'imageUrl'> & {
+  id: number;
+  isActive: boolean;
+  imageUrl: string | null;
+};
 
 const HEADERS = {
   name: '이름',
@@ -28,6 +35,9 @@ const HEADERS = {
   protein: '단백질',
   fat: '지방',
 } as const;
+
+// 없어도 되는 머리글
+const IMAGE_HEADER = '이미지URL';
 
 /** CSV 글을 행·칸으로 나눈다. BOM, 따옴표("a,b"), 따옴표 안의 "" , CRLF를 처리한다. */
 export function parseCsv(text: string): string[][] {
@@ -81,6 +91,20 @@ function optionalNumber(raw: string, label: string, line: number, warnings: stri
   return n;
 }
 
+/** 이미지 칸: 빈 값은 null, assets/… 경로나 https 주소만 받고 나머지는 경고하고 비운다. */
+export function readImageUrl(raw: string, line: number, warnings: string[]): string | null {
+  const v = raw.trim();
+  if (v === '') return null;
+  if (/^assets\/[^\s]+$/.test(v) && !v.split('/').includes('..')) return v;
+  try {
+    if (v.startsWith('https://') && new URL(v).protocol === 'https:') return v;
+  } catch {
+    // 아래에서 경고
+  }
+  warnings.push(`${line}행: 이미지URL "${v}"은 assets/ 경로나 https 주소가 아니라 비워 둡니다`);
+  return null;
+}
+
 /**
  * CSV 글을 상품 목록으로 바꾼다. 잘못된 행은 경고를 남기고 건너뛴다.
  * keepUrls: https 주소는 맞지만 다른 칸이 잘못돼 건너뛴 행의 주소. 이 상품은 비활성화하지 않는다.
@@ -99,6 +123,7 @@ export function readProducts(text: string): {
     if (index < 0) throw new Error(`CSV 머리글에 "${label}" 칸이 없어요.`);
     col[key as keyof typeof HEADERS] = index;
   }
+  const imageCol = names.indexOf(IMAGE_HEADER); // -1이면 칸 없음
 
   const products: ProductInput[] = [];
   const warnings: string[] = [];
@@ -154,12 +179,18 @@ export function readProducts(text: string): {
       carbs: optionalNumber(get('carbs'), '탄수화물', line, warnings),
       protein: optionalNumber(get('protein'), '단백질', line, warnings),
       fat: optionalNumber(get('fat'), '지방', line, warnings),
+      ...(imageCol >= 0 && { imageUrl: readImageUrl(cells[imageCol] ?? '', line, warnings) }),
     });
   });
   return { products, warnings, keepUrls };
 }
 
 const FIELDS = ['name', 'type', 'price', 'seller', 'calories', 'carbs', 'protein', 'fat'] as const;
+
+// CSV에 이미지 칸이 있을 때만(undefined가 아닐 때만) 비교한다
+const changed = (old: ExistingProduct, p: ProductInput) =>
+  FIELDS.some((f) => old[f] !== p[f]) ||
+  (p.imageUrl !== undefined && (old.imageUrl ?? null) !== p.imageUrl);
 
 /**
  * CSV 상품과 DB 상품을 비교해 할 일을 정한다.
@@ -181,7 +212,7 @@ export function planSeed(
     const old = byUrl.get(p.productUrl);
     if (!old) {
       toInsert.push(p);
-    } else if (!old.isActive || FIELDS.some((f) => old[f] !== p[f])) {
+    } else if (!old.isActive || changed(old, p)) {
       toUpdate.push({ ...p, id: old.id });
     } else {
       unchanged++;

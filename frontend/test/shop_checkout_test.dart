@@ -47,6 +47,7 @@ const ShopProduct _single = (
   carbs: null,
   protein: null,
   fat: null,
+  imageUrl: null,
 );
 
 void main() {

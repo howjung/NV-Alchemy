@@ -206,6 +206,24 @@ void main() {
     );
   });
 
+  testWidgets('상품 카드에 이름·종류로 고른 일러스트를 보여 준다 (imageUrl 없음)', (tester) async {
+    await pump(tester);
+    for (final (name, file) in [
+      ('그릭요거트 플레인 400g', 'yogurt'),
+      ('닭가슴살 1kg', 'chicken'),
+      ('찹스테이크 밀키트', 'steak'),
+    ]) {
+      expect(
+        find.descendant(
+          of: card(name).first,
+          matching: find.byKey(ValueKey('assets/images/products/$file.svg')),
+        ),
+        findsOneWidget,
+        reason: name,
+      );
+    }
+  });
+
   testWidgets('검색·카테고리·AI 추천만 보기·낮은 가격순', (tester) async {
     await pump(tester);
     await tester.enterText(find.byType(TextField), '요거트');

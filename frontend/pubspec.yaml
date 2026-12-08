@@ -68,6 +68,7 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/images/products/
 
   fonts:
     - family: Noto Sans KR

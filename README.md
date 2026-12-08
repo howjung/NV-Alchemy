@@ -46,14 +46,16 @@ npm run seed:products                  # 기본 파일 data/products.csv (16개 
 npm run seed:products -- 다른파일.csv   # 다른 CSV
 ```
 
-- CSV 머리글: `이름,종류,가격,판매처,상품URL,칼로리,탄수화물,단백질,지방` (영양 정보 칸은 비워도 됩니다)
+- CSV 머리글: `이름,종류,가격,판매처,상품URL,칼로리,탄수화물,단백질,지방,이미지URL` (영양 정보 칸과 이미지 칸은 비워도 됩니다)
+- `이미지URL`은 없어도 되는 칸입니다. 값은 앱에 넣은 파일 경로(`assets/images/products/salad.svg`)나 `https://` 주소만 받고,
+  다른 값은 경고를 남기고 비웁니다. 칸 자체가 없는 CSV로 seed하면 DB의 이미지 값은 그대로 둡니다. 지금 CSV는 모두 비워 두었습니다.
 - 같은 `상품URL`이 있으면 CSV 값으로 갱신합니다. CSV에서 빠진 상품은 지우지 않고 판매 중지(`isActive=false`)로 바꿉니다.
 
 테스트:
 
 ```bash
 npm run build
-npm test                   # 19개 묶음, 108개 테스트
+npm test                   # 19개 묶음, 112개 테스트
 ```
 
 ### 2. 프론트엔드
@@ -63,10 +65,36 @@ cd frontend
 flutter pub get
 flutter run -d chrome --dart-define=API_URL=http://localhost:3000
 flutter analyze
-flutter test               # 146개 테스트
+flutter test               # 158개 테스트
 ```
 
 `API_URL`을 넣지 않으면 기본값은 `http://localhost:3000`입니다 (`lib/core/api/auth_api.dart`).
+
+## 상품 이미지
+
+쇼핑몰 사진을 외부 주소로 불러오지 않고, 앱에 넣은 일러스트를 씁니다 (`frontend/lib/features/shop/presentation/product_image.dart`).
+
+1. 상품의 `imageUrl`이 있으면 그 이미지 (불러오지 못하면 2번으로)
+2. 상품 이름 키워드로 고른 일러스트 (앞 규칙이 먼저)
+3. 종류(식재료·밀키트·간식)별 일러스트
+4. 앱 색상에 맞춘 아이콘 카드
+
+| 일러스트 | 이름 키워드 / 종류 |
+|---|---|
+| `lunchbox.svg` | 도시락 |
+| `salad.svg` | 샐러드 |
+| `drink.svg` | 음료, 주스, 쉐이크, 셰이크, 드링크, 라떼 |
+| `chicken.svg` | 닭가슴살 |
+| `yogurt.svg` | 요거트, 요구르트, 그릭 |
+| `steak.svg` | 스테이크 |
+| `stirfry.svg` | 볶음 |
+| `stew.svg` | 전골, 어묵탕, 찌개, 짜글이, 국밥 |
+| `type_ingredient.svg` / `type_mealkit.svg` / `type_snack.svg` | 종류: 식재료 / 밀키트 / 간식 |
+
+**출처와 라이선스:** `frontend/assets/images/products/`의 SVG 11개는 이 프로젝트를 위해 직접 그린 일러스트입니다
+(앱 색상 `#12332A`, `#4FB6C9`, `#E9A23B` 등과 물방울 배경). 외부 이미지, 스톡 사진, 쇼핑몰 사진은 쓰지 않았습니다.
+`salad.svg`, `lunchbox.svg`, `type_mealkit.svg`의 그림 부분은 팀 앱 에셋 `assets/images/shop_0.svg`, `shop_2.svg`, `shop_1.svg`의
+도형을 키워서 옮긴 것입니다 (원본 파일은 그대로 둠). 모두 이 프로젝트 안에서 자유롭게 쓸 수 있습니다.
 
 ## 어떤 파일을 어느 폴더에서 가져왔는지
 

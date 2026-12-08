@@ -22,8 +22,9 @@ async function main() {
       const repo = m.getRepository(Product);
       const plan = planSeed(await repo.find(), products, keepUrls);
       if (plan.toInsert.length) await repo.insert(plan.toInsert);
-      for (const { id, ...values } of plan.toUpdate) {
-        await repo.update(id, { ...values, isActive: true });
+      for (const { id, imageUrl, ...values } of plan.toUpdate) {
+        // CSV에 이미지URL 칸이 없으면(undefined) DB의 이미지 값은 그대로 둔다
+        await repo.update(id, { ...values, ...(imageUrl !== undefined && { imageUrl }), isActive: true });
       }
       if (plan.toDeactivate.length) await repo.update(plan.toDeactivate, { isActive: false });
       return plan;

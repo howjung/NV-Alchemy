@@ -122,9 +122,7 @@ class _ShopCheckoutScreenState extends State<ShopCheckoutScreen> {
   Widget _line(int i) {
     final p = widget.lines[i].product;
     return shopPanel([
-      Text(p.seller, style: shopCaption),
-      const SizedBox(height: 4),
-      Text(p.name, style: shopBold),
+      productHeader(p),
       const SizedBox(height: 6),
       Row(
         children: [
@@ -267,26 +265,15 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   Widget _line(CartLine line) => shopPanel([
-    Row(
-      children: [
-        Expanded(
-          child: Text(
-            line.product.seller,
-            style: shopCaption,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: '장바구니에서 빼기',
-          onPressed: _busy
-              ? null
-              : () => _change(() => removeCartLine(line.id)),
-          icon: const Icon(Icons.close, size: 18, color: shopMuted),
-        ),
-      ],
+    productHeader(
+      line.product,
+      trailing: IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: '장바구니에서 빼기',
+        onPressed: _busy ? null : () => _change(() => removeCartLine(line.id)),
+        icon: const Icon(Icons.close, size: 18, color: shopMuted),
+      ),
     ),
-    Text(line.product.name, style: shopBold),
     const SizedBox(height: 6),
     Row(
       children: [

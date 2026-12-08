@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/api/auth_api.dart';
+import '../../../core/api/shop_api.dart';
 import '../../../core/theme/app_theme.dart';
+import 'product_image.dart';
 
 // 쇼핑 탭·장바구니·결제·주문 내역 화면이 같이 쓰는 모양과 도움 함수.
 
@@ -24,6 +26,26 @@ String errorText(Object e, String fallback) => switch (e) {
   ApiException(:final message) => message,
   _ => fallback,
 };
+
+/// 결제·장바구니·구독 화면의 상품 줄: 작은 이미지 + 판매처·이름 (+ 오른쪽 위젯).
+Widget productHeader(ShopProduct p, {Widget? trailing}) => Row(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    ProductImage(name: p.name, type: p.type, imageUrl: p.imageUrl, size: 52),
+    const SizedBox(width: 12),
+    Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(p.seller, style: shopCaption, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 4),
+          Text(p.name, style: shopBold),
+        ],
+      ),
+    ),
+    ?trailing,
+  ],
+);
 
 /// 흰 둥근 상자(예전 쇼핑 탭과 같은 모양).
 Widget shopPanel(List<Widget> children) => Container(

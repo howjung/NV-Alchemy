@@ -98,9 +98,7 @@ class _SubscribeScreenState extends State<SubscribeScreen> {
           const MockPaymentNotice(),
           const SizedBox(height: 12),
           shopPanel([
-            Text(p.seller, style: shopCaption),
-            const SizedBox(height: 4),
-            Text(p.name, style: shopBold),
+            productHeader(p),
             const SizedBox(height: 4),
             Text(
               '등록 시점 가격 ${won(p.price)}',

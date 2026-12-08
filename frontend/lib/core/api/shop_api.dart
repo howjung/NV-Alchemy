@@ -15,6 +15,8 @@ typedef ShopProduct = ({
   double? carbs,
   double? protein,
   double? fat,
+  // 상품 이미지(assets/… 또는 https://…). 없으면 이름·종류별 일러스트를 쓴다(product_image.dart).
+  String? imageUrl,
 });
 
 /// AI(또는 규칙)가 고른 추천 하나.
@@ -33,6 +35,7 @@ ShopProduct _product(Map<String, dynamic> row) => (
   carbs: _num(row['carbs']),
   protein: _num(row['protein']),
   fat: _num(row['fat']),
+  imageUrl: row['imageUrl'] as String?,
 );
 
 /// 판매 중인 등록 상품 전체(id 순). 검색·종류 필터는 화면에서 한다.

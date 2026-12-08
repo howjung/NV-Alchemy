@@ -47,6 +47,38 @@ describe('상품 CSV 읽기', () => {
     expect(keepUrls).toEqual(new Set(['https://www.kurly.com/goods/3'])); // 종류만 틀린 행
   });
 
+  describe('이미지URL 칸 (없어도 됨)', () => {
+    const IMG_HEAD = HEAD.replace('지방\n', '지방,이미지URL\n');
+    const row = (n: number, image: string) => `P${n},간식,1000,컬리,https://www.kurly.com/goods/${n},,,,,${image}\n`;
+
+    it('칸이 없으면 imageUrl을 정하지 않는다 (DB 값을 건드리지 않음)', () => {
+      const { products, warnings } = readProducts(HEAD + 'A,간식,1000,컬리,https://www.kurly.com/goods/1,,,,\n');
+      expect(warnings).toEqual([]);
+      expect(products[0]).not.toHaveProperty('imageUrl');
+    });
+
+    it('빈 값은 null, assets/ 경로와 https 주소는 그대로 받는다', () => {
+      const { products, warnings } = readProducts(
+        IMG_HEAD + row(1, '') + row(2, 'assets/images/products/yogurt.svg') + row(3, 'https://cdn.example.com/a.png'),
+      );
+      expect(warnings).toEqual([]);
+      expect(products.map((p) => p.imageUrl)).toEqual([
+        null,
+        'assets/images/products/yogurt.svg',
+        'https://cdn.example.com/a.png',
+      ]);
+    });
+
+    it('http, 상위 폴더(..), 다른 경로는 경고하고 비운다 (상품은 넣음)', () => {
+      const { products, warnings } = readProducts(
+        IMG_HEAD + row(1, 'http://cdn.example.com/a.png') + row(2, 'assets/../secret.png') + row(3, '/etc/a.png'),
+      );
+      expect(products.map((p) => p.imageUrl)).toEqual([null, null, null]);
+      expect(warnings).toHaveLength(3);
+      expect(warnings[0]).toContain('이미지URL');
+    });
+  });
+
   it('필수 머리글이 없으면 멈춘다', () => {
     expect(() => readProducts('이름,가격\nA,1\n')).toThrow('종류');
   });
@@ -55,7 +87,19 @@ describe('상품 CSV 읽기', () => {
 describe('seed 계획', () => {
   const base = { type: '간식', seller: '컬리', calories: null, carbs: null, protein: null, fat: null };
   const old = (id: number, url: string, extra: Partial<ExistingProduct> = {}): ExistingProduct => ({
-    ...base, id, name: `상품${id}`, price: 1000, productUrl: url, isActive: true, ...extra,
+    ...base, id, name: `상품${id}`, price: 1000, productUrl: url, isActive: true, imageUrl: null, ...extra,
+  });
+
+  it('이미지 칸이 있으면 imageUrl만 바뀌어도 갱신하고, 칸이 없으면(undefined) 비교하지 않는다', () => {
+    const existing = [old(1, 'u1', { imageUrl: 'assets/a.svg' }), old(2, 'u2'), old(3, 'u3', { imageUrl: 'assets/c.svg' })];
+    const csv = [
+      { ...base, name: '상품1', price: 1000, productUrl: 'u1', imageUrl: null }, // 이미지 지움 → 갱신
+      { ...base, name: '상품2', price: 1000, productUrl: 'u2', imageUrl: null }, // 그대로
+      { ...base, name: '상품3', price: 1000, productUrl: 'u3' }, // 칸 없음 → 그대로
+    ];
+    const plan = planSeed(existing, csv);
+    expect(plan.toUpdate.map((p) => p.id)).toEqual([1]);
+    expect(plan.unchanged).toBe(2);
   });
 
   it('추가·갱신·변경 없음·비활성을 나눈다', () => {
