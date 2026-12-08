@@ -3,7 +3,16 @@ import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { CreateOrderDto } from './dto/order.dto';
 import { Order } from './entities/order.entity';
-import { checkUsePoints, orderAmount, orderName, withPayAmount } from './order-rules';
+import {
+  cancelProblem,
+  checkUsePoints,
+  deliveryTimes,
+  orderAmount,
+  orderName,
+  toOrderView,
+  withPayAmount,
+} from './order-rules';
+import { Subscription } from '../subscriptions/entities/subscription.entity';
 import { PayOrderDto } from './dto/order.dto';
 import { OrdersService } from './orders.service';
 import { Product } from '../shop/entities/product.entity';
@@ -73,10 +82,36 @@ describe('포인트 사용 규칙', () => {
   });
 });
 
+describe('모의 배송 단계 · 취소 규칙', () => {
+  const paidAt = new Date('2026-12-08T03:00:00.000Z');
+  const after = (ms: number) => new Date(paidAt.getTime() + ms);
+
+  it('결제 3분 뒤 배송 중, 6분 뒤 배송 완료. 결제 전이면 시각 없음', () => {
+    expect(deliveryTimes(paidAt)).toEqual({
+      shippingAt: new Date('2026-12-08T03:03:00.000Z'),
+      deliveredAt: new Date('2026-12-08T03:06:00.000Z'),
+    });
+    expect(deliveryTimes(null)).toEqual({ shippingAt: null, deliveredAt: null });
+    expect(toOrderView({ amount: 1000, pointsUsed: 100, paidAt })).toMatchObject({
+      payAmount: 900,
+      shippingAt: new Date('2026-12-08T03:03:00.000Z'),
+    });
+  });
+
+  it('취소는 배송 중 전(결제 3분 미만)까지만', () => {
+    const paid = { status: 'PAID', paidAt };
+    expect(cancelProblem(paid, after(0))).toBeNull();
+    expect(cancelProblem(paid, after(179_999))).toBeNull();
+    expect(cancelProblem(paid, after(180_000))).toBe('배송이 시작돼서 취소할 수 없어요.');
+    expect(cancelProblem({ status: 'CANCELED', paidAt }, after(0))).toBe('이미 취소된 주문이에요.');
+    expect(cancelProblem({ status: 'READY', paidAt: null }, after(0))).toBe('결제된 주문만 취소할 수 있어요.');
+  });
+});
+
 /** DB 대신 메모리에서 주문·상품·장바구니·포인트를 흉내 낸다(서비스가 쓰는 메서드만). */
 function fakeDb() {
   const products = [
-    { id: 1, name: '그릭요거트', price: 12900, isActive: true },
+    { id: 1, name: '그릭요거트', price: 12900, isActive: true, type: '간식', imageUrl: 'assets/p01.jpg' },
     { id: 2, name: '닭가슴살 1kg', price: 62560, isActive: true },
     { id: 3, name: '판매 끝난 간식', price: 5000, isActive: false },
     { id: 4, name: '생수', price: 1000, isActive: true },
@@ -91,7 +126,9 @@ function fakeDb() {
     Object.entries(where).every(([k, v]) => {
       if (v && typeof v === 'object' && '_value' in v) {
         const op = v as { _type: string; _value: unknown };
-        return op._type === 'in' ? (op._value as unknown[]).includes(row[k]) : row[k] !== op._value;
+        if (op._type === 'in') return (op._value as unknown[]).includes(row[k]);
+        if (op._type === 'moreThan') return (row[k] as Date) > (op._value as Date);
+        return row[k] !== op._value; // Not
       }
       return row[k] === v;
     });
@@ -100,6 +137,7 @@ function fakeDb() {
     [RecordDay, [{ userId: 7, date: '2026-12-01' }, { userId: 7, date: '2026-12-02' }]],
     [CrewReward, [{ userId: 7, date: '2026-12-02', reason: '크루 인증', amount: 20 }]],
     [PointUsage, [{ id: 1, userId: 7, date: '2026-12-03', reason: '시연용 적립', amount: 3000 }]],
+    [Subscription, []],
   ]);
   const rows = (entity: unknown) => (entity === Product ? products : (tables.get(entity) ?? [])) as never[];
   const m = {
@@ -120,18 +158,21 @@ function fakeDb() {
       rows.forEach((o) => Object.assign(o, set));
       return { affected: rows.length };
     },
+    findOneBy: async (entity: unknown, where: Record<string, unknown>) =>
+      rows(entity).find((p) => match(p, where)) ?? null,
     findOne: async (entity: unknown, { where }: { where: Record<string, unknown> }) =>
       entity === User ? { id: where.id } : (orders.find((o) => match(o as never, where)) ?? null),
     delete: async (_: unknown, where: Record<string, unknown>) => {
       cart = cart.filter((c) => !match(c, where));
     },
   };
-  const dataSource = { transaction: (cb: (mgr: typeof m) => unknown) => cb(m) };
+  const dataSource = { manager: m, transaction: (cb: (mgr: typeof m) => unknown) => cb(m) };
   return {
     service: new OrdersService(dataSource as never),
     orders,
     cart: () => cart,
     usages: () => tables.get(PointUsage)!,
+    subscriptions: tables.get(Subscription)!,
   };
 }
 
@@ -242,5 +283,91 @@ describe('주문 · 모의 결제 (OrdersService)', () => {
     await db.service.pay(7, order.id, 100);
     await expect(db.service.pay(7, order.id, 100)).rejects.toThrow('이미 결제된 주문이에요.');
     expect(db.usages()).toHaveLength(2);
+  });
+});
+
+describe('주문 상세 · 취소 (OrdersService)', () => {
+  /** 포인트를 써서 결제한 주문. paidAt을 [ago]ms 전으로 옮긴다. */
+  async function paidOrder(db: ReturnType<typeof fakeDb>, usePoints: number, ago = 0) {
+    const order = await db.service.create(7, { items: [{ productId: 1, quantity: 1 }] });
+    await db.service.pay(7, order.id, usePoints);
+    const row = db.orders.find((o) => o.id === order.id)!;
+    row.paidAt = new Date(Date.now() - ago);
+    return row;
+  }
+
+  it('상세: 상품 사진·종류, 금액, 사용 포인트, 배송 단계 시각, 구독 주문 여부', async () => {
+    const db = fakeDb();
+    const order = await paidOrder(db, 3000);
+    const detail = await db.service.findOne(7, order.id);
+    expect(detail).toMatchObject({
+      amount: 12900,
+      pointsUsed: 3000,
+      payAmount: 9900,
+      fromSubscription: false,
+      shippingAt: new Date(order.paidAt!.getTime() + 180_000),
+      deliveredAt: new Date(order.paidAt!.getTime() + 360_000),
+    });
+    expect(detail.items[0]).toMatchObject({ productName: '그릭요거트', type: '간식', imageUrl: 'assets/p01.jpg' });
+  });
+
+  it('상세: 남의 주문이나 결제 전 주문은 404', async () => {
+    const db = fakeDb();
+    const order = await paidOrder(db, 0);
+    await expect(db.service.findOne(8, order.id)).rejects.toThrow('주문을 찾을 수 없어요.');
+    const ready = await db.service.create(7, { items: [{ productId: 1, quantity: 1 }] });
+    await expect(db.service.findOne(7, ready.id)).rejects.toThrow('주문을 찾을 수 없어요.');
+  });
+
+  it('취소: CANCELED + canceledAt, 쓴 포인트를 "주문 취소 환급"으로 돌려준다', async () => {
+    const db = fakeDb();
+    const order = await paidOrder(db, 3000, 60_000);
+    const canceled = await db.service.cancel(7, order.id);
+    expect(canceled).toMatchObject({ status: 'CANCELED', pointsUsed: 3000 });
+    expect(canceled.canceledAt).toBeInstanceOf(Date);
+    expect(db.usages().at(-1)).toMatchObject({
+      userId: 7,
+      orderId: order.id,
+      reason: '주문 취소 환급',
+      amount: 3000,
+    });
+    // 사용 -3000 + 환급 +3000 → 시연용 적립 3000만 남는다
+    expect(db.usages().reduce((sum, u) => sum + (u.amount as number), 0)).toBe(3000);
+  });
+
+  it('취소: 포인트를 안 쓴 주문은 환급 줄이 생기지 않는다', async () => {
+    const db = fakeDb();
+    const order = await paidOrder(db, 0);
+    await db.service.cancel(7, order.id);
+    expect(db.usages()).toHaveLength(1);
+  });
+
+  it('취소: 두 번 눌러도 한 번만 취소·환급된다', async () => {
+    const db = fakeDb();
+    const order = await paidOrder(db, 500);
+    await db.service.cancel(7, order.id);
+    await expect(db.service.cancel(7, order.id)).rejects.toThrow('이미 취소된 주문이에요.');
+    expect(db.usages().filter((u) => u.reason === '주문 취소 환급')).toHaveLength(1);
+  });
+
+  it('취소: 배송이 시작된 주문(결제 3분 뒤)은 409, 그대로 PAID', async () => {
+    const db = fakeDb();
+    const order = await paidOrder(db, 500, 180_001);
+    await expect(db.service.cancel(7, order.id)).rejects.toThrow('배송이 시작돼서 취소할 수 없어요.');
+    expect(order.status).toBe('PAID');
+    expect(db.usages()).toHaveLength(2);
+  });
+
+  it('취소: 남의 주문·결제 전 주문은 404, 구독 첫 회 주문은 409', async () => {
+    const db = fakeDb();
+    const order = await paidOrder(db, 0);
+    await expect(db.service.cancel(8, order.id)).rejects.toThrow('주문을 찾을 수 없어요.');
+    const ready = await db.service.create(7, { items: [{ productId: 1, quantity: 1 }] });
+    await expect(db.service.cancel(7, ready.id)).rejects.toThrow('주문을 찾을 수 없어요.');
+
+    db.subscriptions.push({ userId: 7, firstOrderId: order.id });
+    expect((await db.service.findOne(7, order.id)).fromSubscription).toBe(true);
+    await expect(db.service.cancel(7, order.id)).rejects.toThrow('구독 주문은 구독 해지로 관리해요.');
+    expect(order.status).toBe('PAID');
   });
 });

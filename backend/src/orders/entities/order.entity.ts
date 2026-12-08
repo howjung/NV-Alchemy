@@ -8,7 +8,7 @@ import {
 } from 'typeorm';
 import { OrderItem } from './order-item.entity';
 
-// READY: 주문만 만들고 결제 전 / PAID: 모의 결제 완료 / CANCELED: 취소(지금은 만드는 곳 없음)
+// READY: 주문만 만들고 결제 전 / PAID: 모의 결제 완료 / CANCELED: 취소(POST /orders/:id/cancel, 배송 중 전까지만)
 export type OrderStatus = 'READY' | 'PAID' | 'CANCELED';
 
 // 앱 안 모의 결제 주문(실제 결제·배송 없음). 상품은 order_item에 여러 개 담긴다.
@@ -46,4 +46,7 @@ export class Order {
 
   @Column({ type: 'timestamptz', nullable: true })
   paidAt: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  canceledAt: Date | null;
 }

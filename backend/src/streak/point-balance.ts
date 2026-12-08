@@ -5,6 +5,7 @@ import { RecordDay } from './entities/record-day.entity';
 
 export const MEAL_POINT = 5;
 export const POINT_USE_REASON = '주문 결제 사용';
+export const POINT_REFUND_REASON = '주문 취소 환급';
 export const POINT_GRANT_REASON = '시연용 적립';
 export const POINT_GRANT_MAX = 1_000_000;
 

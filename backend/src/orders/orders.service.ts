@@ -6,17 +6,26 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, Not } from 'typeorm';
+import { DataSource, EntityManager, In, MoreThan, Not } from 'typeorm';
 import { CartItem } from '../cart/entities/cart-item.entity';
 import { Product } from '../shop/entities/product.entity';
 import { PointUsage } from '../streak/entities/point-usage.entity';
-import { POINT_USE_REASON, pointHistory } from '../streak/point-balance';
+import { POINT_REFUND_REASON, POINT_USE_REASON, pointHistory } from '../streak/point-balance';
+import { Subscription } from '../subscriptions/entities/subscription.entity';
 import { todayKst } from '../streak/streak';
 import { User } from '../users/entities/user.entity';
 import { CreateOrderDto } from './dto/order.dto';
 import { Order } from './entities/order.entity';
 import { OrderItem } from './entities/order-item.entity';
-import { checkUsePoints, orderAmount, orderName, withPayAmount } from './order-rules';
+import {
+  cancelDeadlinePaidAfter,
+  cancelProblem,
+  checkUsePoints,
+  orderAmount,
+  orderName,
+  toOrderView,
+  withPayAmount,
+} from './order-rules';
 
 // 앱 안 모의 결제. 실제 결제 회사를 부르지 않고 주문 상태만 PAID로 바꾼다.
 // createIn / payIn은 구독(첫 회 주문 + 결제를 한 트랜잭션으로)에서도 쓴다(구독은 포인트를 쓰지 않음).
@@ -99,7 +108,7 @@ export class OrdersService {
     this.logger.log(
       `모의 결제 완료 order ${order.id} ${order.amount}원, 포인트 ${usePoints}P 사용 (user ${userId})`,
     );
-    return withPayAmount(order);
+    return toOrderView(order);
   }
 
   /** 내 주문 내역(결제 끝난 것만, 최근 순, 상품 포함). */
@@ -109,6 +118,72 @@ export class OrdersService {
       relations: { items: true },
       order: { createdAt: 'DESC', items: { id: 'ASC' } },
     });
-    return orders.map(withPayAmount);
+    return orders.map(toOrderView);
+  }
+
+  /** 내 주문 상세(결제 끝난 것만). 상품 사진·종류는 지금 상품 정보에서 붙인다. */
+  findOne(userId: number, id: number) {
+    return this.detailIn(this.dataSource.manager, userId, id);
+  }
+
+  private async detailIn(m: EntityManager, userId: number, id: number) {
+    const order = await m.findOne(Order, {
+      where: { id, userId, status: Not('READY') },
+      relations: { items: true },
+      order: { items: { id: 'ASC' } },
+    });
+    if (!order) throw new NotFoundException('주문을 찾을 수 없어요.');
+    const products = await m.findBy(Product, { id: In(order.items.map((i) => i.productId)) });
+    const byId = new Map(products.map((p) => [p.id, p]));
+    return {
+      ...toOrderView(order),
+      fromSubscription: await this.isSubscriptionOrder(m, userId, id),
+      items: order.items.map((item) => ({
+        ...item,
+        imageUrl: byId.get(item.productId)?.imageUrl ?? null,
+        type: byId.get(item.productId)?.type ?? null,
+      })),
+    };
+  }
+
+  /** 구독 첫 회 주문인지. 이런 주문은 주문 취소 대신 구독 해지로 관리한다. */
+  private async isSubscriptionOrder(m: EntityManager, userId: number, id: number) {
+    return !!(await m.findOneBy(Subscription, { userId, firstOrderId: id }));
+  }
+
+  /**
+   * 주문 취소: 배송 중 전(결제 3분 이내)까지만. 쓴 포인트는 '주문 취소 환급'으로 돌려준다.
+   * 상태 변경과 환급은 한 트랜잭션이라 함께 되거나 함께 취소된다.
+   */
+  cancel(userId: number, id: number) {
+    return this.dataSource.transaction(async (m) => {
+      const order = await m.findOne(Order, { where: { id, userId, status: Not('READY') } });
+      if (!order) throw new NotFoundException('주문을 찾을 수 없어요.');
+      if (await this.isSubscriptionOrder(m, userId, id)) {
+        throw new ConflictException('구독 주문은 구독 해지로 관리해요.');
+      }
+      const now = new Date();
+      const problem = cancelProblem(order, now);
+      if (problem) throw new ConflictException(problem);
+
+      // 조건(PAID, 배송 시작 전)을 걸고 바꿔서, 두 번 눌러도 한 번만 취소·환급된다
+      const result = await m.update(
+        Order,
+        { id, userId, status: 'PAID', paidAt: MoreThan(cancelDeadlinePaidAfter(now)) },
+        { status: 'CANCELED', canceledAt: now },
+      );
+      if (!result.affected) throw new ConflictException('이미 취소됐거나 배송이 시작된 주문이에요.');
+      if (order.pointsUsed > 0) {
+        await m.insert(PointUsage, {
+          userId,
+          orderId: id,
+          date: todayKst(),
+          reason: POINT_REFUND_REASON,
+          amount: order.pointsUsed,
+        });
+      }
+      this.logger.log(`주문 취소 order ${id}, 포인트 ${order.pointsUsed}P 환급 (user ${userId})`);
+      return this.detailIn(m, userId, id);
+    });
   }
 }

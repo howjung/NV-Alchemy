@@ -55,7 +55,7 @@ npm run seed:products -- 다른파일.csv   # 다른 CSV
 
 ```bash
 npm run build
-npm test                   # 20개 묶음, 125개 테스트
+npm test                   # 20개 묶음, 134개 테스트
 ```
 
 ### 2. 프론트엔드
@@ -65,7 +65,7 @@ cd frontend
 flutter pub get
 flutter run -d chrome --dart-define=API_URL=http://localhost:3000
 flutter analyze
-flutter test               # 191개 테스트
+flutter test               # 198개 테스트
 ```
 
 `API_URL`을 넣지 않으면 기본값은 `http://localhost:3000`입니다 (`lib/core/api/auth_api.dart`).
@@ -84,7 +84,7 @@ flutter test               # 191개 테스트
 - 서버가 최종 결제 금액(`payAmount` = 상품 금액 − `pointsUsed`)을 계산합니다. 결제와 포인트 차감은
   한 트랜잭션에서 처리하고, 같은 사람의 포인트 결제는 `user` 줄을 잠가서 하나씩 처리합니다.
 - 차감 내역은 `point_usage`에 `-금액 / "주문 결제 사용"`으로 남고, 앱의 포인트 내역에도 나옵니다.
-- 주문 취소는 아직 없습니다. 작업 4에서 취소를 만들 때 `point_usage`에 `+금액 / "주문 취소 환급"` 줄을 넣으면 됩니다.
+- 주문을 취소하면 쓴 포인트를 `point_usage`에 `+금액 / "주문 취소 환급"`으로 돌려줍니다 (아래 "주문 상세").
 - 구독 첫 회 결제에서는 포인트를 쓰지 않습니다.
 
 **시연용 포인트 넣기** (API로는 열지 않고 명령으로만):
@@ -96,6 +96,33 @@ npm run points:grant -- smoke.final@example.com 3000
 
 - 가입한 이메일과 1~1,000,000 사이의 정수를 받습니다. `point_usage`에 `+포인트 / "시연용 적립"` 한 줄을 넣고 지금 잔액을 보여 줍니다.
 - `.env`의 `DATABASE_URL`로 연결합니다 (`seed:products`와 같은 방식).
+
+## 주문 상세 · 배송 단계 · 취소
+
+주문 · 구독 내역에서 주문을 누르면 주문 상세(`order_detail_screen.dart`)가 열립니다.
+상품(사진), 상품 금액, 사용 포인트, 최종 결제 금액, 주문 일시, 배송 단계를 보여 줍니다.
+
+**모의 배송 단계** (저장하지 않고 결제 시각으로 계산, `backend/src/orders/order-rules.ts`)
+
+| 단계 | 시각 |
+|---|---|
+| 주문 완료 | 결제 시각 |
+| 배송 중 | 결제 3분 뒤 (`SHIPPING_AFTER_MIN`) |
+| 배송 완료 | 결제 6분 뒤 (`DELIVERED_AFTER_MIN`) |
+
+- 서버가 `shippingAt`, `deliveredAt`을 응답에 넣고, 앱은 지금 시각과 비교해서 단계를 보여 줍니다.
+  상세 화면을 열어 두면 다음 단계 시각에 화면이 저절로 바뀝니다. 목록의 칩도 배송 단계를 보여 줍니다.
+- 시연할 때는 결제하고 3분 안에 상세 화면에서 취소를 보여 주고, 미리 결제해 둔 주문으로 "배송 완료"를 보여 주면 됩니다.
+
+**주문 취소** (`POST /orders/:id/cancel`)
+
+- 배송 중 전(결제 3분 미만)까지만 됩니다. 앱은 확인 팝업을 먼저 띄웁니다.
+- 상태 변경(`CANCELED`, `canceledAt`)과 포인트 환급(`+pointsUsed / "주문 취소 환급"`)은 한 트랜잭션입니다.
+  조건을 건 UPDATE라서 두 번 눌러도 한 번만 취소·환급됩니다.
+- 이미 취소됐거나 배송이 시작된 주문, 구독 첫 회 주문은 409입니다. 구독 주문은 상세 화면에
+  "구독 주문은 구독 해지로 관리해요"를 보여 주고 [주문 취소]를 숨깁니다.
+- 장바구니는 되살리지 않습니다.
+- 기존 테스트 `order_history_test.dart`, `shop_checkout_test.dart`의 칩 글자 "모의 결제 완료"는 배송 단계 글자로 바꿨습니다.
 
 ## 상품 이미지
 

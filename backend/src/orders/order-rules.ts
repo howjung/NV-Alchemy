@@ -40,3 +40,46 @@ export function withPayAmount<
   const pointsUsed = order.pointsUsed ?? 0;
   return { ...order, pointsUsed, payAmount: order.amount - pointsUsed };
 }
+
+// ---- 모의 배송 단계 (작업 4) ----
+// 저장하지 않고 결제 시각(paidAt)으로 계산한다. 시연하기 좋게 짧게 둔다.
+// 주문 완료 → (결제 3분 뒤) 배송 중 → (결제 6분 뒤) 배송 완료. 취소는 배송 중 전까지만.
+export const SHIPPING_AFTER_MIN = 3;
+export const DELIVERED_AFTER_MIN = 6;
+const MINUTE_MS = 60_000;
+
+/** 배송 중·배송 완료가 되는 시각. 결제 전이면 null. */
+export function deliveryTimes(paidAt: Date | null) {
+  if (!paidAt) return { shippingAt: null, deliveredAt: null };
+  const paid = new Date(paidAt).getTime();
+  return {
+    shippingAt: new Date(paid + SHIPPING_AFTER_MIN * MINUTE_MS),
+    deliveredAt: new Date(paid + DELIVERED_AFTER_MIN * MINUTE_MS),
+  };
+}
+
+/** 배송이 시작되는 기준: 이 시각보다 뒤에 결제한 주문만 취소할 수 있다. */
+export function cancelDeadlinePaidAfter(now: Date): Date {
+  return new Date(now.getTime() - SHIPPING_AFTER_MIN * MINUTE_MS);
+}
+
+/** 취소할 수 없는 이유(409로 보낼 안내 문구). 취소할 수 있으면 null. */
+export function cancelProblem(
+  order: { status: string; paidAt: Date | null },
+  now: Date,
+): string | null {
+  if (order.status === 'CANCELED') return '이미 취소된 주문이에요.';
+  if (order.status !== 'PAID' || !order.paidAt)
+    return '결제된 주문만 취소할 수 있어요.';
+  if (now >= deliveryTimes(order.paidAt).shippingAt!) {
+    return '배송이 시작돼서 취소할 수 없어요.';
+  }
+  return null;
+}
+
+/** 응답용 주문: 최종 결제 금액과 배송 단계 시각을 붙인다. */
+export function toOrderView<
+  T extends { amount: number; pointsUsed?: number; paidAt: Date | null },
+>(order: T) {
+  return { ...withPayAmount(order), ...deliveryTimes(order.paidAt) };
+}

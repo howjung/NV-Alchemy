@@ -3,9 +3,11 @@ import { PointUsage } from './entities/point-usage.entity';
 import { RecordDay } from './entities/record-day.entity';
 import { parseGrantArgs, pointHistory } from './point-balance';
 
+type Row = { userId: number; [key: string]: unknown };
+
 describe('포인트 잔액·내역 (pointHistory)', () => {
   // 테이블별 줄을 돌려주는 가짜 EntityManager (userId 조건만 본다)
-  const fakeManager = (tables: Map<unknown, { userId: number }[]>) => {
+  const fakeManager = (tables: Map<unknown, Row[]>) => {
     const rows = async (entity: unknown, where: { userId: number }) =>
       (tables.get(entity) ?? []).filter((r) => r.userId === where.userId);
     return {
@@ -18,7 +20,7 @@ describe('포인트 잔액·내역 (pointHistory)', () => {
 
   it('식단 기록 × 5P + 크루 리워드 + 사용·적립 내역, 날짜 최근 순', async () => {
     const m = fakeManager(
-      new Map<unknown, { userId: number }[]>([
+      new Map<unknown, Row[]>([
         [
           RecordDay,
           [

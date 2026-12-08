@@ -106,7 +106,15 @@ Future<List<CartLine>> removeCartLine(int id) async =>
 
 // ---- 주문 · 모의 결제 ----
 
-typedef OrderLine = ({String productName, int price, int quantity});
+/// 주문 상품 한 줄. 이름·가격은 주문 당시 값이고, 사진·종류는 상세(GET /orders/:id)에만 온다.
+typedef OrderLine = ({
+  int productId,
+  String productName,
+  int price,
+  int quantity,
+  String? imageUrl,
+  String type,
+});
 
 /// 주문. 금액은 서버가 등록 가격 × 수량으로 계산한 값이다.
 /// [payAmount] = [amount](상품 금액) − [pointsUsed](쓴 포인트, 1P = 1원). 서버가 계산한다.
@@ -119,8 +127,17 @@ typedef ShopOrder = ({
   String status, // READY(결제 전) · PAID(모의 결제 완료) · CANCELED
   DateTime createdAt,
   DateTime? paidAt,
+  DateTime? canceledAt,
+  DateTime? shippingAt, // 배송 중이 되는 시각 (서버가 결제 시각으로 계산)
+  DateTime? deliveredAt, // 배송 완료가 되는 시각
+  bool fromSubscription, // 구독 첫 회 주문(취소 대신 구독 해지). 상세에만 온다
   List<OrderLine> items,
 });
+
+DateTime? _time(Object? value) => switch (value) {
+  final String at => DateTime.parse(at).toLocal(),
+  _ => null,
+};
 
 ShopOrder _order(Map<String, dynamic> row) => (
   id: row['id'] as int,
@@ -130,16 +147,20 @@ ShopOrder _order(Map<String, dynamic> row) => (
   payAmount: row['payAmount'] as int? ?? row['amount'] as int,
   status: row['status'] as String,
   createdAt: DateTime.parse(row['createdAt'] as String).toLocal(),
-  paidAt: switch (row['paidAt']) {
-    final String at => DateTime.parse(at).toLocal(),
-    _ => null,
-  },
+  paidAt: _time(row['paidAt']),
+  canceledAt: _time(row['canceledAt']),
+  shippingAt: _time(row['shippingAt']),
+  deliveredAt: _time(row['deliveredAt']),
+  fromSubscription: row['fromSubscription'] as bool? ?? false,
   items: [
     for (final item in (row['items'] as List? ?? const []))
       (
+        productId: item['productId'] as int? ?? 0,
         productName: item['productName'] as String,
         price: item['price'] as int,
         quantity: item['quantity'] as int,
+        imageUrl: item['imageUrl'] as String?,
+        type: item['type'] as String? ?? '',
       ),
   ],
 );
@@ -161,6 +182,36 @@ Future<ShopOrder> createOrder(
 /// [usePoints]만큼 포인트를 쓴다. 보유·결제 금액을 넘는지는 서버가 다시 확인한다(넘으면 400).
 Future<ShopOrder> payOrder(int id, {int usePoints = 0}) async =>
     _order(await send('POST', '/orders/$id/pay', {'usePoints': usePoints}));
+
+/// 내 주문 상세(상품 사진·종류, 구독 주문 여부 포함).
+Future<ShopOrder> fetchOrder(int id) async =>
+    _order(await send('GET', '/orders/$id'));
+
+/// 주문 취소(배송 중 전까지만). 쓴 포인트는 서버가 '주문 취소 환급'으로 돌려준다.
+Future<ShopOrder> cancelOrder(int id) async =>
+    _order(await send('POST', '/orders/$id/cancel'));
+
+/// 모의 배송 단계. 서버가 준 시각과 지금 시각을 비교한다(취소 가능 여부는 서버가 다시 확인).
+enum DeliveryStage {
+  ordered('주문 완료'),
+  shipping('배송 중'),
+  delivered('배송 완료'),
+  canceled('취소됨');
+
+  const DeliveryStage(this.label);
+  final String label;
+}
+
+DeliveryStage deliveryStage(ShopOrder order, DateTime now) {
+  if (order.status == 'CANCELED') return DeliveryStage.canceled;
+  if (order.deliveredAt case final at? when !now.isBefore(at)) {
+    return DeliveryStage.delivered;
+  }
+  if (order.shippingAt case final at? when !now.isBefore(at)) {
+    return DeliveryStage.shipping;
+  }
+  return DeliveryStage.ordered;
+}
 
 /// 결제 끝난 내 주문(최근 순).
 Future<List<ShopOrder>> fetchOrders() async => [

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/api/shop_api.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
+import 'order_detail_screen.dart';
 import 'shop_ui.dart';
 import 'subscribe_screen.dart' show DemoSubscriptionNotice;
 
@@ -204,7 +205,29 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     ]);
   }
 
-  Widget _orderCard(ShopOrder order) => shopPanel([
+  /// 주문 상세를 연다. 돌아오면(취소했을 수 있음) 목록을 다시 읽는다.
+  Future<void> _openDetail(ShopOrder order) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OrderDetailScreen(orderId: order.id),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  Widget _orderCard(ShopOrder order) {
+    final stage = deliveryStage(order, DateTime.now());
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _openDetail(order),
+        child: _orderPanel(order, stage),
+      ),
+    );
+  }
+
+  Widget _orderPanel(ShopOrder order, DeliveryStage stage) => shopPanel([
     Row(
       children: [
         Expanded(
@@ -213,15 +236,21 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
             style: shopCaption,
           ),
         ),
-        _chip(switch (order.status) {
-          'PAID' => '모의 결제 완료',
-          'CANCELED' => '취소됨',
-          _ => '결제 전',
-        }),
+        _chip(
+          stage.label,
+          muted:
+              stage == DeliveryStage.canceled ||
+              stage == DeliveryStage.delivered,
+        ),
       ],
     ),
     const SizedBox(height: 6),
-    Text(order.orderName, style: shopBold),
+    Row(
+      children: [
+        Expanded(child: Text(order.orderName, style: shopBold)),
+        const Icon(Icons.chevron_right, color: shopMuted, size: 20),
+      ],
+    ),
     const SizedBox(height: 4),
     for (final item in order.items)
       Text(

@@ -22,9 +22,22 @@ export class OrdersController {
     return this.orders.pay(userId, id, dto?.usePoints ?? 0);
   }
 
-  // GET /orders : 결제 끝난 내 주문(최근 순, 상품 포함)
+  // GET /orders : 결제 끝난 내 주문(최근 순, 상품 포함). 배송 단계 시각(shippingAt, deliveredAt) 포함
   @Get()
   list(@UserId() userId: number) {
     return this.orders.list(userId);
+  }
+
+  // GET /orders/:id : 내 주문 상세. 상품마다 imageUrl·type, 구독 첫 회 주문인지(fromSubscription)
+  @Get(':id')
+  findOne(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.orders.findOne(userId, id);
+  }
+
+  // POST /orders/:id/cancel : 배송 중 전(결제 3분 이내)까지만 취소. 쓴 포인트는 '주문 취소 환급'으로 돌려준다
+  // 이미 취소·배송 시작·구독 첫 회 주문이면 409
+  @Post(':id/cancel')
+  cancel(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.orders.cancel(userId, id);
   }
 }
