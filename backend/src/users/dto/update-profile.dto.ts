@@ -56,4 +56,8 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsBoolean()
   alertCrew?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  alertShop?: boolean;
 }

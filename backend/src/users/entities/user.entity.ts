@@ -58,6 +58,9 @@ export class User {
   @Column({ default: true })
   alertCrew: boolean; // 크루 활동(가입·인증·반응)
 
+  @Column({ default: true })
+  alertShop: boolean; // 배송(주문·배송 상태)
+
   // 비밀번호 찾기: 메일로 보낸 6자리 코드의 해시와 만료 시각, 틀린 횟수. 평소 조회에는 섞지 않는다
   @Column({ type: 'varchar', nullable: true, select: false })
   resetCodeHash: string | null;

@@ -49,4 +49,8 @@ export class Order {
 
   @Column({ type: 'timestamptz', nullable: true })
   canceledAt: Date | null;
+
+  // 주문·배송 알림을 어디까지 만들었는지 (order-notify.ts의 STAGE). 0: 알림 기능 전 주문
+  @Column({ type: 'int', default: 0 })
+  notifiedStage: number;
 }

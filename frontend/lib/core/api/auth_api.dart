@@ -129,9 +129,10 @@ Future<void> _applyUser(Map<String, dynamic> user) async {
   if (user['dailyCalorieGoal'] case final int goal) {
     userProfile['calories'] = '$goal';
   }
-  // 알림 설정 0: 식단 기록, 1: 크루 활동(서버가 알림함에서 거른다). 2: 배송은 아직 기기에만
+  // 알림 설정 0: 식단 기록, 1: 크루 활동, 2: 배송(주문·배송 알림). 서버가 알림함에서 거른다
   if (user['alertMeal'] case final bool on) userAlerts[0] = on;
   if (user['alertCrew'] case final bool on) userAlerts[1] = on;
+  if (user['alertShop'] case final bool on) userAlerts[2] = on;
   await saveUserData();
 }
 

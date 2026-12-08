@@ -20,6 +20,8 @@ import { CrewReward } from '../crews/entities/crew-reward.entity';
 import { PointUsage } from '../streak/entities/point-usage.entity';
 import { RecordDay } from '../streak/entities/record-day.entity';
 import { User } from '../users/entities/user.entity';
+import { Notification } from '../notifications/entities/notification.entity';
+import { catchUpDelivery, dueDeliveryNotes, orderNote } from './order-notify';
 
 describe('주문 규칙', () => {
   it('금액은 서버 가격 × 수량 합계', () => {
@@ -141,14 +143,17 @@ function fakeDb() {
     [CrewReward, [{ userId: 7, date: '2026-12-02', reason: '크루 인증', amount: 20 }]],
     [PointUsage, [{ id: 1, userId: 7, date: '2026-12-03', reason: '시연용 적립', amount: 3000 }]],
     [Subscription, []],
+    [Notification, []],
+    [User, []], // 알림 설정. 없으면 켠 것으로 본다
   ]);
-  const rows = (entity: unknown) => (entity === Product ? products : (tables.get(entity) ?? [])) as never[];
+  const rows = (entity: unknown) =>
+    (entity === Product ? products : entity === Order ? orders : (tables.get(entity) ?? [])) as never[];
   const m = {
     findBy: async (entity: unknown, where: Record<string, unknown>) => rows(entity).filter((p) => match(p, where)),
     find: async (entity: unknown, { where }: { where: Record<string, unknown> }) =>
       rows(entity).filter((p) => match(p, where)),
-    insert: async (entity: unknown, row: Record<string, unknown>) => {
-      tables.get(entity)!.push(row);
+    insert: async (entity: unknown, row: Record<string, unknown> | Record<string, unknown>[]) => {
+      tables.get(entity)!.push(...(Array.isArray(row) ? row : [row]));
     },
     create: (_: unknown, data: object) => ({ ...data }),
     save: async (o: Order) => {
@@ -169,13 +174,20 @@ function fakeDb() {
       cart = cart.filter((c) => !match(c, where));
     },
   };
-  const dataSource = { manager: m, transaction: (cb: (mgr: typeof m) => unknown) => cb(m) };
+  const dataSource = {
+    manager: m,
+    transaction: (cb: (mgr: typeof m) => unknown) => cb(m),
+    getRepository: (entity: unknown) => ({ find: (opts: { where: Record<string, unknown> }) => m.find(entity, opts) }),
+  };
   return {
     service: new OrdersService(dataSource as never),
     orders,
     cart: () => cart,
     usages: () => tables.get(PointUsage)!,
     subscriptions: tables.get(Subscription)!,
+    notes: () => tables.get(Notification)! as { userId: number; title: string; body: string; link: string; createdAt?: Date }[],
+    users: tables.get(User)!,
+    manager: m,
   };
 }
 
@@ -378,5 +390,130 @@ describe('주문 상세 · 취소 (OrdersService)', () => {
     expect((await db.service.findOne(7, order.id)).fromSubscription).toBe(true);
     await expect(db.service.cancel(7, order.id)).rejects.toThrow('구독 주문은 구독 해지로 관리해요.');
     expect(order.status).toBe('PAID');
+  });
+});
+
+describe('주문·배송 알림 (order-notify)', () => {
+  const name = { orderName: '그릭요거트 외 1건' };
+  const MIN = 60_000;
+
+  it('제목과 본문: 취소는 쓴 포인트가 있을 때만 환급 포인트를 붙인다', () => {
+    expect(orderNote('paid', name)).toEqual({ title: '주문이 완료됐어요', body: '그릭요거트 외 1건' });
+    expect(orderNote('shipping', name).title).toBe('배송이 시작됐어요');
+    expect(orderNote('delivered', name).title).toBe('배송이 완료됐어요');
+    expect(orderNote('canceled', { ...name, pointsUsed: 1200 })).toEqual({
+      title: '주문이 취소됐어요',
+      body: '그릭요거트 외 1건 · 1,200P 환급',
+    });
+    expect(orderNote('canceled', { ...name, pointsUsed: 0 }).body).toBe('그릭요거트 외 1건');
+  });
+
+  it('배송 단계: 2분 전에는 없음, 2분에 배송 시작, 3분에 배송 완료(이미 만든 단계는 빼고)', () => {
+    const paidAt = new Date('2026-12-08T03:00:00Z');
+    const at = (ms: number) => new Date(paidAt.getTime() + ms);
+    const order = { status: 'PAID', paidAt, notifiedStage: 1 };
+    expect(dueDeliveryNotes(order, at(2 * MIN - 1))).toEqual([]);
+    expect(dueDeliveryNotes(order, at(2 * MIN))).toEqual([{ stage: 2, event: 'shipping', at: at(2 * MIN) }]);
+    expect(dueDeliveryNotes(order, at(3 * MIN)).map((n) => n.event)).toEqual(['shipping', 'delivered']);
+    expect(dueDeliveryNotes({ ...order, notifiedStage: 2 }, at(3 * MIN)).map((n) => n.event)).toEqual(['delivered']);
+    expect(dueDeliveryNotes({ ...order, notifiedStage: 3 }, at(9 * MIN))).toEqual([]);
+    // 알림 기능 전에 결제한 주문(0)과 취소된 주문은 만들지 않는다
+    expect(dueDeliveryNotes({ ...order, notifiedStage: 0 }, at(9 * MIN))).toEqual([]);
+    expect(dueDeliveryNotes({ ...order, status: 'CANCELED' }, at(9 * MIN))).toEqual([]);
+  });
+
+  async function paid(db: ReturnType<typeof fakeDb>, usePoints = 0) {
+    const order = await db.service.create(7, { items: [{ productId: 1, quantity: 1 }, { productId: 4, quantity: 1 }] });
+    await db.service.pay(7, order.id, usePoints);
+    return db.orders.find((o) => o.id === order.id)!;
+  }
+
+  it('결제하면 "주문이 완료됐어요" 알림 하나와 notifiedStage 1, 누르면 주문 상세(order/<id>)', async () => {
+    const db = fakeDb();
+    const order = await paid(db);
+    expect(order.notifiedStage).toBe(1);
+    expect(db.notes()).toEqual([
+      { userId: 7, title: '주문이 완료됐어요', body: '그릭요거트 외 1건', link: `order/${order.id}` },
+    ]);
+  });
+
+  it('열 때 지난 단계 알림을 실제 단계 시각으로 만들고, 여러 번 열어도 한 번만 생긴다', async () => {
+    const db = fakeDb();
+    const order = await paid(db);
+    const paidAt = order.paidAt!;
+    await catchUpDelivery(db.manager as never, 7, new Date(paidAt.getTime() + 2 * MIN));
+    await catchUpDelivery(db.manager as never, 7, new Date(paidAt.getTime() + 2 * MIN + 1));
+    expect(db.notes().map((n) => n.title)).toEqual(['주문이 완료됐어요', '배송이 시작됐어요']);
+    expect(db.notes()[1].createdAt).toEqual(new Date(paidAt.getTime() + 2 * MIN));
+    expect(order.notifiedStage).toBe(2);
+
+    await catchUpDelivery(db.manager as never, 7, new Date(paidAt.getTime() + 5 * MIN));
+    await catchUpDelivery(db.manager as never, 7, new Date(paidAt.getTime() + 9 * MIN));
+    expect(db.notes().map((n) => n.title)).toEqual(['주문이 완료됐어요', '배송이 시작됐어요', '배송이 완료됐어요']);
+    expect(order.notifiedStage).toBe(3);
+  });
+
+  it('3분 넘게 지나서 처음 열면 배송 시작·완료 두 알림을 시각 순으로 만든다 (주문 내역·상세를 열 때도)', async () => {
+    const db = fakeDb();
+    const order = await paid(db);
+    order.paidAt = new Date(Date.now() - 10 * MIN);
+    await db.service.list(7);
+    await db.service.findOne(7, order.id);
+    expect(db.notes().map((n) => n.title)).toEqual(['주문이 완료됐어요', '배송이 시작됐어요', '배송이 완료됐어요']);
+    expect(db.notes()[2].createdAt).toEqual(new Date(order.paidAt.getTime() + 3 * MIN));
+  });
+
+  it('다른 요청이 먼저 단계를 올렸으면(조건 불일치) 알림을 만들지 않는다', async () => {
+    const db = fakeDb();
+    const order = await paid(db);
+    const stale = { ...order }; // 읽은 뒤 다른 요청이 3으로 올린 상황
+    order.notifiedStage = 3;
+    const m = { ...db.manager, find: async () => [stale] };
+    await catchUpDelivery(m as never, 7, new Date(order.paidAt!.getTime() + 9 * MIN));
+    expect(db.notes()).toHaveLength(1);
+  });
+
+  it('배송 알림을 끄면 만들지 않지만 단계는 올려서, 다시 켜도 지난 알림이 몰려 생기지 않는다', async () => {
+    const db = fakeDb();
+    db.users.push({ id: 7, alertShop: false });
+    const order = await paid(db, 500);
+    await catchUpDelivery(db.manager as never, 7, new Date(order.paidAt!.getTime() + 9 * MIN));
+    expect(db.notes()).toEqual([]);
+    expect(order.notifiedStage).toBe(3);
+    db.users[0].alertShop = true;
+    await catchUpDelivery(db.manager as never, 7, new Date(order.paidAt!.getTime() + 10 * MIN));
+    expect(db.notes()).toEqual([]);
+  });
+
+  it('알림 기능 전에 결제한 주문(notifiedStage 0)은 배송 알림을 만들지 않는다', async () => {
+    const db = fakeDb();
+    const order = await paid(db);
+    order.notifiedStage = 0;
+    db.notes().length = 0;
+    await catchUpDelivery(db.manager as never, 7, new Date(order.paidAt!.getTime() + 9 * MIN));
+    expect(db.notes()).toEqual([]);
+    expect(order.notifiedStage).toBe(0);
+  });
+
+  it('취소하면 "주문이 취소됐어요" + 환급 포인트, 취소된 주문은 배송 알림이 생기지 않는다', async () => {
+    const db = fakeDb();
+    const order = await paid(db, 1200);
+    await db.service.cancel(7, order.id);
+    expect(db.notes().at(-1)).toEqual({
+      userId: 7,
+      title: '주문이 취소됐어요',
+      body: '그릭요거트 외 1건 · 1,200P 환급',
+      link: `order/${order.id}`,
+    });
+    await catchUpDelivery(db.manager as never, 7, new Date(order.paidAt!.getTime() + 9 * MIN));
+    expect(db.notes().map((n) => n.title)).toEqual(['주문이 완료됐어요', '주문이 취소됐어요']);
+  });
+
+  it('남의 주문 단계는 건드리지 않는다', async () => {
+    const db = fakeDb();
+    const order = await paid(db);
+    await catchUpDelivery(db.manager as never, 8, new Date(order.paidAt!.getTime() + 9 * MIN));
+    expect(order.notifiedStage).toBe(1);
+    expect(db.notes()).toHaveLength(1);
   });
 });

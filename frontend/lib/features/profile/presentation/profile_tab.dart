@@ -716,10 +716,10 @@ class _ProfileTabState extends State<ProfileTab> {
               onChanged: (value) async {
                 refresh(() => _alerts[i] = value);
                 saveUserData();
-                if (!signedIn || i > 1) return; // 배송 알림은 아직 기기에만
+                if (!signedIn) return;
                 try {
                   await updateProfile({
-                    ['alertMeal', 'alertCrew'][i]: value,
+                    ['alertMeal', 'alertCrew', 'alertShop'][i]: value,
                   });
                 } on ApiException catch (e) {
                   refresh(() => _alerts[i] = !value); // 저장 실패면 되돌린다

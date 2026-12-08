@@ -48,8 +48,21 @@ final _examples = [
     ),
 ];
 
-// 0~4: home_alert_N.svg(포인트·연속·얼음·크루·알림), 5~7: 게시물 반응(좋아요·댓글·불꽃)
+// 0~4: home_alert_N.svg(포인트·연속·얼음·크루·알림), 5~7: 게시물 반응(좋아요·댓글·불꽃), 8: 주문·배송
 Widget _alertIcon(int icon) => switch (icon) {
+  8 => Container(
+    width: 44,
+    height: 44,
+    decoration: const BoxDecoration(
+      shape: BoxShape.circle,
+      color: Color(0xFFE6F1F6),
+    ),
+    child: const Icon(
+      Icons.local_shipping_outlined,
+      size: 22,
+      color: AppTheme.primary,
+    ),
+  ),
   5 || 6 || 7 => Container(
     width: 44,
     height: 44,
@@ -99,6 +112,7 @@ _Alert _fromServer(AppNotification n, DateTime today) {
       '댓글' => 6,
       '불꽃' => 7,
       final t when t.startsWith('크루') => 3,
+      final t when t.startsWith('주문이 ') || t.startsWith('배송이 ') => 8,
       final t when t.contains('연속') => 1,
       _ => 0,
     },

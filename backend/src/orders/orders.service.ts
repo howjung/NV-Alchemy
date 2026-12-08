@@ -17,6 +17,7 @@ import { User } from '../users/entities/user.entity';
 import { CreateOrderDto } from './dto/order.dto';
 import { Order } from './entities/order.entity';
 import { OrderItem } from './entities/order-item.entity';
+import { STAGE, catchUpDelivery, notifyCanceled, notifyPaid } from './order-notify';
 import {
   cancelDeadlinePaidAfter,
   cancelProblem,
@@ -89,7 +90,7 @@ export class OrdersService {
     const result = await m.update(
       Order,
       { id, userId, status: 'READY' },
-      { status: 'PAID', paidAt: new Date(), pointsUsed: usePoints },
+      { status: 'PAID', paidAt: new Date(), pointsUsed: usePoints, notifiedStage: STAGE.PAID },
     );
     if (!result.affected) throw new ConflictException('이미 결제된 주문이에요.');
     if (usePoints > 0) {
@@ -105,14 +106,16 @@ export class OrdersService {
     if (order.fromCart) {
       await m.delete(CartItem, { userId, productId: In(order.items.map((i) => i.productId)) });
     }
+    await notifyPaid(m, userId, order);
     this.logger.log(
       `모의 결제 완료 order ${order.id} ${order.amount}원, 포인트 ${usePoints}P 사용 (user ${userId})`,
     );
     return toOrderView(order);
   }
 
-  /** 내 주문 내역(결제 끝난 것만, 최근 순, 상품 포함). */
+  /** 내 주문 내역(결제 끝난 것만, 최근 순, 상품 포함). 지난 배송 단계 알림을 먼저 만든다. */
   async list(userId: number) {
+    await this.catchUp(userId);
     const orders = await this.dataSource.getRepository(Order).find({
       where: { userId, status: Not('READY') },
       relations: { items: true },
@@ -122,8 +125,14 @@ export class OrdersService {
   }
 
   /** 내 주문 상세(결제 끝난 것만). 상품 사진·종류는 지금 상품 정보에서 붙인다. */
-  findOne(userId: number, id: number) {
+  async findOne(userId: number, id: number) {
+    await this.catchUp(userId);
     return this.detailIn(this.dataSource.manager, userId, id);
+  }
+
+  /** 시각이 지난 배송 단계 알림 만들기(order-notify.ts). 알림 목록(GET /notifications)에서도 부른다. */
+  catchUp(userId: number, now = new Date()) {
+    return this.dataSource.transaction((m) => catchUpDelivery(m, userId, now));
   }
 
   private async detailIn(m: EntityManager, userId: number, id: number) {
@@ -182,6 +191,7 @@ export class OrdersService {
           amount: order.pointsUsed,
         });
       }
+      await notifyCanceled(m, userId, order);
       this.logger.log(`주문 취소 order ${id}, 포인트 ${order.pointsUsed}P 환급 (user ${userId})`);
       return this.detailIn(m, userId, id);
     });

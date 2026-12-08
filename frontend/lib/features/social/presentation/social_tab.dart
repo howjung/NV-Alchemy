@@ -12,6 +12,7 @@ import '../../../core/state/my_posts.dart';
 import '../../../core/state/user_data.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
+import '../../shop/presentation/order_detail_screen.dart';
 import 'crew_post_card.dart';
 import 'crew_preview_screen.dart';
 import 'post_detail_screen.dart';
@@ -1112,9 +1113,15 @@ class _SocialTabState extends State<SocialTab> {
   }
 }
 
-/// 알림을 눌렀을 때 갈 곳을 연다. 'crew/applicants'·'crew'·'crew/explore'·'post/<서버 번호>'.
+/// 알림을 눌렀을 때 갈 곳을 연다. 'crew/applicants'·'crew'·'crew/explore'·'post/<서버 번호>'·'order/<주문 번호>'.
 Future<void> openNotificationLink(BuildContext context, String link) async {
   switch (link) {
+    case final l when l.startsWith('order/'):
+      final id = int.tryParse(l.substring('order/'.length));
+      if (id == null) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => OrderDetailScreen(orderId: id)),
+      );
     case 'crew/applicants':
       await Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => const CrewApplicantsPage()),

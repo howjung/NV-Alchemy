@@ -9,6 +9,7 @@ import { Subscription } from '../subscriptions/entities/subscription.entity';
 import { Weight } from '../weights/entities/weight.entity';
 import { User } from './entities/user.entity';
 import { UsersService } from './users.service';
+import { Notification } from '../notifications/entities/notification.entity';
 
 describe('회원 탈퇴', () => {
   it('장바구니·구독·주문 상품·주문도 같은 트랜잭션에서 지운다', async () => {
@@ -36,5 +37,7 @@ describe('회원 탈퇴', () => {
     };
     expect(items.orderRowId._value).toEqual([11, 12]);
     expect(deleted.find((d) => d.entity === CartItem.name)!.where).toEqual({ userId: 7 });
+    // 주문·배송 알림(link 'order/…')도 같은 notification 테이블이라 종류 조건 없이 내 알림 전체를 지운다
+    expect(deleted.find((d) => d.entity === Notification.name)!.where).toEqual({ userId: 7 });
   });
 });
