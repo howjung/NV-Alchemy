@@ -15,13 +15,16 @@ export type ProductInput = {
   // 앱에 넣은 이미지(assets/…) 또는 https 이미지 주소. 비면 null.
   // undefined는 CSV에 이미지URL 칸이 없다는 뜻이라 DB 값을 건드리지 않는다.
   imageUrl?: string | null;
+  // 영양 값의 기준량(예: '100g당'). 비면 null, undefined는 CSV에 영양기준 칸이 없다는 뜻(DB 값 유지).
+  nutritionBasis?: string | null;
 };
 
 // DB에 이미 있는 상품 중 비교에 필요한 칸
-export type ExistingProduct = Omit<ProductInput, 'imageUrl'> & {
+export type ExistingProduct = Omit<ProductInput, 'imageUrl' | 'nutritionBasis'> & {
   id: number;
   isActive: boolean;
   imageUrl: string | null;
+  nutritionBasis?: string | null;
 };
 
 const HEADERS = {
@@ -38,6 +41,7 @@ const HEADERS = {
 
 // 없어도 되는 머리글
 const IMAGE_HEADER = '이미지URL';
+const BASIS_HEADER = '영양기준';
 
 /** CSV 글을 행·칸으로 나눈다. BOM, 따옴표("a,b"), 따옴표 안의 "" , CRLF를 처리한다. */
 export function parseCsv(text: string): string[][] {
@@ -124,6 +128,7 @@ export function readProducts(text: string): {
     col[key as keyof typeof HEADERS] = index;
   }
   const imageCol = names.indexOf(IMAGE_HEADER); // -1이면 칸 없음
+  const basisCol = names.indexOf(BASIS_HEADER); // -1이면 칸 없음
 
   const products: ProductInput[] = [];
   const warnings: string[] = [];
@@ -180,6 +185,7 @@ export function readProducts(text: string): {
       protein: optionalNumber(get('protein'), '단백질', line, warnings),
       fat: optionalNumber(get('fat'), '지방', line, warnings),
       ...(imageCol >= 0 && { imageUrl: readImageUrl(cells[imageCol] ?? '', line, warnings) }),
+      ...(basisCol >= 0 && { nutritionBasis: (cells[basisCol] ?? '').trim() || null }),
     });
   });
   return { products, warnings, keepUrls };
@@ -187,10 +193,11 @@ export function readProducts(text: string): {
 
 const FIELDS = ['name', 'type', 'price', 'seller', 'calories', 'carbs', 'protein', 'fat'] as const;
 
-// CSV에 이미지 칸이 있을 때만(undefined가 아닐 때만) 비교한다
+// CSV에 이미지·영양기준 칸이 있을 때만(undefined가 아닐 때만) 비교한다
 const changed = (old: ExistingProduct, p: ProductInput) =>
   FIELDS.some((f) => old[f] !== p[f]) ||
-  (p.imageUrl !== undefined && (old.imageUrl ?? null) !== p.imageUrl);
+  (p.imageUrl !== undefined && (old.imageUrl ?? null) !== p.imageUrl) ||
+  (p.nutritionBasis !== undefined && (old.nutritionBasis ?? null) !== p.nutritionBasis);
 
 /**
  * CSV 상품과 DB 상품을 비교해 할 일을 정한다.

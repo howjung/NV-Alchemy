@@ -16,6 +16,8 @@ typedef ShopProduct = ({
   double? carbs,
   double? protein,
   double? fat,
+  // 영양 값의 기준량(예: '100g당', '1팩(421g)당'). 없으면 null
+  String? nutritionBasis,
   // 상품 이미지(assets/… 또는 https://…). 없으면 이름·종류별 일러스트를 쓴다(product_image.dart).
   String? imageUrl,
 });
@@ -36,6 +38,7 @@ ShopProduct _product(Map<String, dynamic> row) => (
   carbs: _num(row['carbs']),
   protein: _num(row['protein']),
   fat: _num(row['fat']),
+  nutritionBasis: row['nutritionBasis'] as String?,
   imageUrl: row['imageUrl'] as String?,
 );
 

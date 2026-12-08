@@ -106,8 +106,9 @@ void main() {
           .readAsLinesSync()
           .where((l) => l.trim().isNotEmpty)
           .toList();
-      expect(lines.first, endsWith('이미지URL'));
-      final paths = [for (final l in lines.skip(1)) l.split(',').last.trim()];
+      final col = lines.first.split(',').indexOf('이미지URL');
+      expect(col, greaterThan(0));
+      final paths = [for (final l in lines.skip(1)) l.split(',')[col].trim()];
       expect(paths, [
         for (var i = 1; i <= 16; i++)
           'assets/images/products/photos/p${'$i'.padLeft(2, '0')}.jpg',

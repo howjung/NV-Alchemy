@@ -27,6 +27,7 @@ const ShopProduct _product = (
   carbs: null,
   protein: null,
   fat: null,
+  nutritionBasis: null,
   imageUrl: null,
 );
 

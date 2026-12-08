@@ -46,9 +46,11 @@ npm run seed:products                  # 기본 파일 data/products.csv (16개 
 npm run seed:products -- 다른파일.csv   # 다른 CSV
 ```
 
-- CSV 머리글: `이름,종류,가격,판매처,상품URL,칼로리,탄수화물,단백질,지방,이미지URL` (영양 정보 칸과 이미지 칸은 비워도 됩니다)
+- CSV 머리글: `이름,종류,가격,판매처,상품URL,칼로리,탄수화물,단백질,지방,이미지URL,영양기준` (영양 정보 칸과 이미지 칸은 비워도 됩니다)
 - `이미지URL`은 없어도 되는 칸입니다. 값은 앱에 넣은 파일 경로(`assets/images/products/salad.svg`)나 `https://` 주소만 받고,
   다른 값은 경고를 남기고 비웁니다. 칸 자체가 없는 CSV로 seed하면 DB의 이미지 값은 그대로 둡니다. 지금 CSV에는 상품 순서대로 `assets/images/products/photos/p01.jpg`~`p16.jpg`가 들어 있습니다.
+- `영양기준`도 없어도 되는 칸입니다. 영양 값의 기준량(예: `100g당`, `1팩(421g)당`)을 적으면 상품 상세에 "100g당 영양 정보"처럼 나오고,
+  쇼핑 추천 이유와 Gemini에 보내는 상품 줄에도 붙습니다. 칸 자체가 없는 CSV로 seed하면 DB 값은 그대로 둡니다.
 - 같은 `상품URL`이 있으면 CSV 값으로 갱신합니다. CSV에서 빠진 상품은 지우지 않고 판매 중지(`isActive=false`)로 바꿉니다.
 
 테스트:
@@ -177,6 +179,9 @@ npm run points:grant -- smoke.final@example.com 3000
   수업 발표·시연용, 상용 목적 아님. 번호는 `backend/data/products.csv`의 상품 순서와 같습니다.
   앱의 쇼핑 탭 아래에도 "상품 이미지 출처: 각 판매처 (수업 발표용)"라고 표시합니다.
   300KB가 넘던 p07은 가로 600px로 줄였고, 원본은 `frontend/assets_src/`에 두며 커밋하지 않습니다(`.gitignore`).
+- **영양 정보** (`backend/data/products.csv`의 칼로리·탄수화물·단백질·지방·영양기준 칸): p16은 SSG 상품 페이지,
+  나머지는 FatSecret에서 확인한 값입니다. 확인되지 않은 칸은 비워 두었고(p04~p09는 전부 빈칸), 앱에는 "–"로 나옵니다.
+  참고용이며, 상품 상세 화면에도 "영양 정보는 참고용이에요. 정확한 값은 판매처에서 확인해 주세요."라고 표시합니다.
 - **SVG 일러스트 11개** (`frontend/assets/images/products/*.svg`): 이 프로젝트를 위해 직접 그렸습니다
   (앱 색상 `#12332A`, `#4FB6C9`, `#E9A23B` 등과 물방울 배경). 사진이 없거나 불러오지 못할 때 대신 나옵니다.
 `salad.svg`, `lunchbox.svg`, `type_mealkit.svg`의 그림 부분은 팀 앱 에셋 `assets/images/shop_0.svg`, `shop_2.svg`, `shop_1.svg`의

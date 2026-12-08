@@ -37,6 +37,7 @@ const ShopProduct _plain = (
   carbs: null,
   protein: null,
   fat: null,
+  nutritionBasis: null,
   imageUrl: null,
 );
 
@@ -51,6 +52,7 @@ const ShopProduct _withNutrition = (
   carbs: null,
   protein: 230,
   fat: 12.4,
+  nutritionBasis: '1팩(1kg)당',
   imageUrl: null,
 );
 
@@ -121,6 +123,9 @@ void main() {
     }
     expect(find.text('–'), findsNWidgets(4));
     expect(find.text('영양 정보가 등록되지 않았어요. 판매처에서 확인해 주세요.'), findsOneWidget);
+    // 기준량이 없으면 제목은 "영양 정보", 참고용 문구는 겹치지 않게 뺀다
+    expect(find.text('영양 정보'), findsOneWidget);
+    expect(find.textContaining('참고용'), findsNothing);
   });
 
   testWidgets('영양 정보가 있으면 값과 단위, 빈 칸만 –', (tester) async {
@@ -130,6 +135,40 @@ void main() {
     expect(find.text('12g'), findsOneWidget);
     expect(find.text('–'), findsOneWidget); // 탄수화물
     expect(find.textContaining('영양 정보가 등록되지 않았어요'), findsNothing);
+  });
+
+  testWidgets('영양기준이 있으면 제목에 붙이고, 아래에 참고용 안내', (tester) async {
+    await pump(tester, _withNutrition);
+    expect(find.text('1팩(1kg)당 영양 정보'), findsOneWidget);
+    expect(find.text('영양 정보'), findsNothing);
+    expect(find.text('영양 정보는 참고용이에요. 정확한 값은 판매처에서 확인해 주세요.'), findsOneWidget);
+    // 참고용 문구는 4칸 아래에 있다
+    expect(
+      tester.getTopLeft(find.textContaining('참고용')).dy,
+      greaterThan(tester.getTopLeft(find.text('1,090kcal')).dy),
+    );
+  });
+
+  testWidgets('칼로리만 있는 상품은 나머지 3칸이 –', (tester) async {
+    const ShopProduct kcalOnly = (
+      id: 12,
+      name: '[풀무원다논] 그릭요거트 플레인 400g',
+      type: '간식',
+      price: 4780,
+      seller: '컬리',
+      productUrl: 'https://www.kurly.com/goods/5035209',
+      calories: 105,
+      carbs: null,
+      protein: null,
+      fat: null,
+      nutritionBasis: '100g당',
+      imageUrl: null,
+    );
+    await pump(tester, kcalOnly);
+    expect(find.text('100g당 영양 정보'), findsOneWidget);
+    expect(find.text('105kcal'), findsOneWidget);
+    expect(find.text('–'), findsNWidgets(3));
+    expect(find.textContaining('참고용'), findsOneWidget);
   });
 
   testWidgets('AI 추천 이유는 있을 때만 보인다', (tester) async {

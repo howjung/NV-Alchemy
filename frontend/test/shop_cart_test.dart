@@ -15,6 +15,7 @@ ShopProduct _p(int id, int price) => (
   carbs: null,
   protein: null,
   fat: null,
+  nutritionBasis: null,
   imageUrl: null,
 );
 

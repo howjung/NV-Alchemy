@@ -79,6 +79,28 @@ describe('상품 CSV 읽기', () => {
     });
   });
 
+  describe('영양기준 칸 (없어도 됨)', () => {
+    const BASIS_HEAD = HEAD.replace('지방\n', '지방,이미지URL,영양기준\n');
+
+    it('칸이 없으면 nutritionBasis를 정하지 않는다 (DB 값을 건드리지 않음)', () => {
+      const { products } = readProducts(HEAD + 'A,간식,1000,컬리,https://www.kurly.com/goods/1,,,,\n');
+      expect(products[0]).not.toHaveProperty('nutritionBasis');
+    });
+
+    it('값은 앞뒤 공백을 빼고 받고, 빈 값은 null', () => {
+      const { products, warnings } = readProducts(
+        BASIS_HEAD +
+          'A,간식,1000,컬리,https://www.kurly.com/goods/1,85,12,5.4,1.8,, 1컵(90g)당 \n' +
+          'B,간식,1000,컬리,https://www.kurly.com/goods/2,90,,,,,100g당\n' +
+          'C,간식,1000,컬리,https://www.kurly.com/goods/3,,,,,,\n',
+      );
+      expect(warnings).toEqual([]);
+      expect(products[0]).toMatchObject({ calories: 85, carbs: 12, protein: 5.4, fat: 1.8, nutritionBasis: '1컵(90g)당' });
+      expect(products[1]).toMatchObject({ calories: 90, carbs: null, protein: null, fat: null, nutritionBasis: '100g당' });
+      expect(products[2].nutritionBasis).toBeNull();
+    });
+  });
+
   it('필수 머리글이 없으면 멈춘다', () => {
     expect(() => readProducts('이름,가격\nA,1\n')).toThrow('종류');
   });
@@ -95,6 +117,18 @@ describe('seed 계획', () => {
     const csv = [
       { ...base, name: '상품1', price: 1000, productUrl: 'u1', imageUrl: null }, // 이미지 지움 → 갱신
       { ...base, name: '상품2', price: 1000, productUrl: 'u2', imageUrl: null }, // 그대로
+      { ...base, name: '상품3', price: 1000, productUrl: 'u3' }, // 칸 없음 → 그대로
+    ];
+    const plan = planSeed(existing, csv);
+    expect(plan.toUpdate.map((p) => p.id)).toEqual([1]);
+    expect(plan.unchanged).toBe(2);
+  });
+
+  it('영양기준 칸이 있으면 기준만 바뀌어도 갱신하고, 칸이 없으면(undefined) 비교하지 않는다', () => {
+    const existing = [old(1, 'u1'), old(2, 'u2', { nutritionBasis: '100g당' }), old(3, 'u3', { nutritionBasis: '100g당' })];
+    const csv = [
+      { ...base, name: '상품1', price: 1000, productUrl: 'u1', nutritionBasis: '100g당' }, // 새로 생김 → 갱신
+      { ...base, name: '상품2', price: 1000, productUrl: 'u2', nutritionBasis: '100g당' }, // 그대로
       { ...base, name: '상품3', price: 1000, productUrl: 'u3' }, // 칸 없음 → 그대로
     ];
     const plan = planSeed(existing, csv);
@@ -243,6 +277,16 @@ describe('쇼핑 추천', () => {
       '7 | 두부 | 식재료 | 80kcal · 단 8g',
     );
     expect(describeCandidate(list[1])).toBe('2 | 차돌 숙주볶음 밀키트 | 밀키트 | 영양 정보 없음');
+  });
+
+  it('영양기준이 있으면 Gemini 상품 줄과 규칙 이유에 기준량을 붙인다', () => {
+    const yogurt = c(9, '그릭요거트', '간식', { calories: 85, carbs: 12, protein: 5.4, fat: 1.8, nutritionBasis: '1컵(90g)당' });
+    expect(describeCandidate(yogurt)).toBe('9 | 그릭요거트 | 간식 | 85kcal · 탄 12g · 단 5.4g · 지 1.8g (1컵(90g)당)');
+    expect(ruleReason(yogurt, zero, { calories: 2000 })).toBe('1컵(90g)당 85kcal라 오늘 남은 2,000kcal 안에 들어와요');
+    // 기준이 없으면 예전 문장 그대로
+    expect(ruleReason({ ...yogurt, nutritionBasis: null }, zero, { calories: 2000 })).toBe(
+      '85kcal라 오늘 남은 2,000kcal 안에 들어와요',
+    );
   });
 });
 

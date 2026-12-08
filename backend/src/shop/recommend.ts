@@ -9,6 +9,8 @@ export type Candidate = {
   carbs: number | null;
   protein: number | null;
   fat: number | null;
+  // 영양 값의 기준량(예: '100g당'). 없으면 null/undefined
+  nutritionBasis?: string | null;
 };
 
 /** 하루 목표. 칼로리만 있을 수도 있다(앱이 탄·단·지 목표를 안 보낸 경우). */
@@ -84,7 +86,8 @@ function judge(c: Candidate, eaten: Nutrients, goal: Goal) {
     // 영양 정보가 있으면 남은 칼로리 안에 들어오는지 본다
     if (c.calories <= Math.max(left.calories, 0)) {
       score += 3;
-      reason = `${c.calories.toLocaleString('en-US')}kcal라 오늘 남은 ${left.calories.toLocaleString('en-US')}kcal 안에 들어와요`;
+      const basis = c.nutritionBasis ? `${c.nutritionBasis} ` : '';
+      reason = `${basis}${c.calories.toLocaleString('en-US')}kcal라 오늘 남은 ${left.calories.toLocaleString('en-US')}kcal 안에 들어와요`;
     }
   } else if (left.calories >= 500) {
     if (c.type === '밀키트') {
@@ -215,5 +218,8 @@ export function describeCandidate(c: Candidate): string {
     c.protein != null ? `단 ${c.protein}g` : null,
     c.fat != null ? `지 ${c.fat}g` : null,
   ].filter(Boolean);
-  return `${c.id} | ${c.name} | ${c.type} | ${parts.length ? parts.join(' · ') : '영양 정보 없음'}`;
+  const nutrition = parts.length
+    ? parts.join(' · ') + (c.nutritionBasis ? ` (${c.nutritionBasis})` : '')
+    : '영양 정보 없음';
+  return `${c.id} | ${c.name} | ${c.type} | ${nutrition}`;
 }

@@ -161,6 +161,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   /// 칼로리·탄단지 4칸. 값이 없으면 '–', 하나도 없으면 안내 문구.
+  /// 기준량이 있으면 제목을 "100g당 영양 정보"처럼 쓴다.
   Widget _nutrition() {
     final items = [
       ('칼로리', _p.calories, 'kcal'),
@@ -169,8 +170,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       ('지방', _p.fat, 'g'),
     ];
     final none = items.every((e) => e.$2 == null);
+    final basis = _p.nutritionBasis;
     return shopPanel([
-      const Text('영양 정보', style: shopBold),
+      Text(
+        basis == null || basis.isEmpty ? '영양 정보' : '$basis 영양 정보',
+        style: shopBold,
+      ),
       const SizedBox(height: 10),
       Row(
         children: [
@@ -189,10 +194,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             ),
         ],
       ),
-      if (none) ...[
-        const SizedBox(height: 10),
-        const Text('영양 정보가 등록되지 않았어요. 판매처에서 확인해 주세요.', style: shopCaption),
-      ],
+      const SizedBox(height: 10),
+      Text(
+        none
+            ? '영양 정보가 등록되지 않았어요. 판매처에서 확인해 주세요.'
+            : '영양 정보는 참고용이에요. 정확한 값은 판매처에서 확인해 주세요.',
+        style: shopCaption,
+      ),
     ]);
   }
 

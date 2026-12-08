@@ -22,9 +22,14 @@ async function main() {
       const repo = m.getRepository(Product);
       const plan = planSeed(await repo.find(), products, keepUrls);
       if (plan.toInsert.length) await repo.insert(plan.toInsert);
-      for (const { id, imageUrl, ...values } of plan.toUpdate) {
-        // CSV에 이미지URL 칸이 없으면(undefined) DB의 이미지 값은 그대로 둔다
-        await repo.update(id, { ...values, ...(imageUrl !== undefined && { imageUrl }), isActive: true });
+      for (const { id, imageUrl, nutritionBasis, ...values } of plan.toUpdate) {
+        // CSV에 이미지URL·영양기준 칸이 없으면(undefined) DB의 그 값은 그대로 둔다
+        await repo.update(id, {
+          ...values,
+          ...(imageUrl !== undefined && { imageUrl }),
+          ...(nutritionBasis !== undefined && { nutritionBasis }),
+          isActive: true,
+        });
       }
       if (plan.toDeactivate.length) await repo.update(plan.toDeactivate, { isActive: false });
       return plan;

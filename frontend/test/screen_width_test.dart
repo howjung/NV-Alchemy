@@ -58,6 +58,7 @@ const ShopProduct _product = (
   carbs: 60,
   protein: 35,
   fat: 12,
+  nutritionBasis: '1팩(421g)당',
   imageUrl: null,
 );
 

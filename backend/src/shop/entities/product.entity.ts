@@ -38,6 +38,10 @@ export class Product {
   @Column({ type: 'float', nullable: true })
   fat: number | null;
 
+  // 영양 값의 기준량 (예: '100g당', '1팩(421g)당'). 없으면 null
+  @Column({ type: 'varchar', nullable: true })
+  nutritionBasis: string | null;
+
   // CSV에서 빠진 상품은 지우지 않고 false로 둔다(지난 주문이 이 상품을 가리킬 수 있어서)
   @Column({ default: true })
   isActive: boolean;
