@@ -65,7 +65,7 @@ cd frontend
 flutter pub get
 flutter run -d chrome --dart-define=API_URL=http://localhost:3000
 flutter analyze
-flutter test               # 198개 테스트
+flutter test               # 200개 테스트
 ```
 
 `API_URL`을 넣지 않으면 기본값은 `http://localhost:3000`입니다 (`lib/core/api/auth_api.dart`).
@@ -123,6 +123,17 @@ npm run points:grant -- smoke.final@example.com 3000
   "구독 주문은 구독 해지로 관리해요"를 보여 주고 [주문 취소]를 숨깁니다.
 - 장바구니는 되살리지 않습니다.
 - 기존 테스트 `order_history_test.dart`, `shop_checkout_test.dart`의 칩 글자 "모의 결제 완료"는 배송 단계 글자로 바꿨습니다.
+
+## 앱 아이콘 · 웹 정보
+
+- 웹 탭 제목과 앱 이름은 Antifreeze, 설명은 "AI로 식단을 기록하고 크루와 함께하는 다이어트 앱"입니다
+  (`frontend/web/index.html`, `manifest.json`). 배경색 `#F3F8F7`(앱 배경), 테마색 `#12332A`(앱 주색).
+- **아이콘 출처:** 팀 로고 `frontend/assets_src/antifreeze_logo.png`(1024×1024, 커밋하지 않음)로 만들었습니다.
+  - `web/favicon.png`(32px), `web/icons/Icon-192.png`, `Icon-512.png`: 가장자리의 흰 배경만 투명하게 하고 캐릭터를 꽉 차게.
+  - `web/icons/Icon-maskable-192.png`, `-512.png`: 배경 `#F3F8F7`을 채우고 캐릭터를 가운데 안전 영역(지름 80% 원) 안에 둠.
+  - Pillow로 만들었고, 만든 스크립트는 저장소에 넣지 않았습니다. 로고가 바뀌면 같은 방식으로 다시 만들면 됩니다.
+- 안드로이드 앱 이름도 Antifreeze입니다 (`AndroidManifest.xml`). iOS 이름은 그대로 둡니다.
+- 프로필의 배송지 관리·결제 수단은 기기에만 저장하는 예시 기능이라, 화면에 "모의 결제에서는 쓰이지 않아요."를 적었습니다.
 
 ## 상품 이미지
 

@@ -674,6 +674,7 @@ class _ProfileTabState extends State<ProfileTab> {
           ]),
           const SizedBox(height: 10),
         ],
+        const Text('모의 결제에서는 쓰이지 않아요.', style: _small),
       ], trailing: _topAction('추가', () => _editAddress(context, refresh, null))),
       ProfileView.payment => _page(context, '결제 수단', [
         _menu([
@@ -699,6 +700,8 @@ class _ProfileTabState extends State<ProfileTab> {
           '프로토타입에서는 카드사와 끝 4자리만 저장해요. 실제 앱에서는 결제 대행사(PG) 결제창에서 카드 정보를 입력하고, 앱에는 카드 번호를 저장하지 않아요.',
           style: _small,
         ),
+        const SizedBox(height: 6),
+        const Text('모의 결제에서는 쓰이지 않아요.', style: _small),
       ], trailing: _topAction('추가', () => _addCard(context, refresh))),
       ProfileView.alerts => _page(context, '알림 설정', [
         _menu([
