@@ -67,9 +67,9 @@ flutter test
 ```
 
 바꾼 다음에는 네 가지 검사가 모두 통과하는지 확인하고 커밋합니다:
-`flutter analyze`(팀 원본의 info 1건 `home_sync_test.dart:1046`만 허용), `flutter test`, `npm run build`, `npm test`.
+`flutter analyze`(팀 원본의 info 1건 `home_sync_test.dart:1047`만 허용), `flutter test`, `npm run build`, `npm test`.
 
-## 진행 상황 (2026-12-08 기준, 작업 4 + 발표 전 점검 묶음 A·B + 영양 정보 + 주문·배송 알림까지)
+## 진행 상황 (2026-12-09 기준, 작업 4 + 발표 전 점검 묶음 A·B + 영양 정보 + 주문·배송 알림 + 완성도 묶음 C까지)
 
 **끝난 작업** (모두 로컬 커밋, push 안 함)
 
@@ -87,10 +87,13 @@ flutter test
 | `373089e` | 영양 정보: CSV 선택 칸 `영양기준` → `product.nutritionBasis`(seed는 칸이 있을 때만 비교). 16개 값 입력(p16 SSG, 나머지 FatSecret, p04~p09 빈칸). 상세 "100g당 영양 정보" + 참고용 안내, 추천 이유·Gemini 상품 줄에 기준량. `PhotoUpload(maxMb)`로 `POST /ai/food` 10MB 초과 413 한국어 안내 |
 | `2e45b9d` | 주문·배송 알림(`orders/order-notify.ts`, link `order/<id>`): 결제 완료·주문 취소(+환급 P)는 그 트랜잭션에서, 배송 시작·완료는 **열 때 만들기**(GET /notifications·/orders·/orders/:id), 시각은 실제 단계 시각. `order.notifiedStage`(0 기능 전 주문·1 결제·2 배송 시작·3 완료)를 조건부로 올려 중복 방지. `user.alertShop` = 팀 "배송" 스위치(끄면 만들지 않고 단계만 올림, 목록에서도 거름). 알림 종류는 link로 식단(null)·크루·쇼핑(`order/…`), 목록은 createdAt 순. 앱: 배송 아이콘(8), 누르면 주문 상세 |
 | `8356335` | 밀키트 p04~p09 추정 영양 정보(지니어트·FatSecret 일반값, 영양기준 "… 추정"). 상세는 추정 안내 문구, 추천은 추정값으로 영양 특징 표현 금지(`isEstimated`, `nutritionClaims`), 수치에는 "추정" 필수 |
+| `951515a` | 묶음 C 바로잡기: 추천 공유 상태 `core/state/shop_recs.dart`(쇼핑 탭·기록 AI 시트가 같은 결과, 동시 요청 1번, 식단 저장·삭제 후 `markStale` → 다음에 볼 때 1번 다시 계산, MainShell에서 `clear`). 기록 AI 시트는 서버 추천 상위 3개 → 상품 상세. 기록 탭 저장·수정·삭제 성공 알림, 삭제 확인 팝업, 오늘이 아닌 날의 빈 끼니 [+]·시트 빈 끼니 탭(`HomeMealSheet.canAddNew`)은 입력 전 안내, 미래 체중도 시트 전 안내. 목표 도달일 오늘 기준. 빈 화면: 피드 [첫 게시물 올리기], 크루 인증 글 [첫 인증하기], 크루 0개 [첫 크루 만들기](이때 [크루 생성] 숨김), 게시물 관리 [게시물 올리기] |
 
-테스트 개수: flutter 234개, npm 160개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다 (2026-12-08 시연용 3000P 적립, 잔액 3005P).
+테스트 개수: flutter 252개, npm 160개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다 (2026-12-08 시연용 3000P 적립, 잔액 3005P).
 
 **남은 작업** (각각 계획부터 보여 주고 승인받기)
 
-1. **Render 배포.** 발표 전 점검에서 남긴 배포 항목을 함께: 웹 빌드에 `--dart-define=API_URL=...`, 백엔드 빌드·시작 명령과
+1. **완성도 묶음 D: 다음 행동 연결.** 식단 저장 직후 알림에 [추천 보기]·[크루에 인증하기](끼니 미리 선택).
+2. **완성도 묶음 E: 선호 식단 반영.** 완제품 → 식재료·간식, 밀키트 → 밀키트, 혼합 → 지금처럼. 추천 API·Gemini·쇼핑 기본 카테고리, 바꾸면 바로 다시 계산.
+3. **Render 배포.** 발표 전 점검에서 남긴 배포 항목을 함께: 웹 빌드에 `--dart-define=API_URL=...`, 백엔드 빌드·시작 명령과
    `NODE_VERSION=22`·환경변수, 프론트 배포 방식(로컬 빌드 vs Render에서 Flutter 설치), 배포 DB에 seed·시연 포인트, 발표 전 서버 깨우기.
