@@ -16,3 +16,6 @@ build/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# 상품 사진 원본(앱에 넣지 않음, 커밋하지 않음)
+frontend/assets_src/

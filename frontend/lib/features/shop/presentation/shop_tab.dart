@@ -473,6 +473,12 @@ class _ShopTabState extends State<ShopTab> {
             textAlign: TextAlign.center,
             style: _caption,
           ),
+          const SizedBox(height: 6),
+          const Text(
+            productPhotoCredit,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: _muted, fontSize: 11),
+          ),
         ],
       ),
     );

@@ -224,6 +224,14 @@ void main() {
     }
   });
 
+  testWidgets('목록 아래에 상품 이미지 출처를 작게 표시한다', (tester) async {
+    await pump(tester);
+    // 화면 높이를 넉넉히 잡아(pump) 목록 끝까지 보인다
+    expect(find.text('상품 이미지 출처: 각 판매처 (수업 발표용)'), findsOneWidget);
+    final credit = tester.widget<Text>(find.text('상품 이미지 출처: 각 판매처 (수업 발표용)'));
+    expect(credit.style?.fontSize, lessThanOrEqualTo(12));
+  });
+
   testWidgets('검색·카테고리·AI 추천만 보기·낮은 가격순', (tester) async {
     await pump(tester);
     await tester.enterText(find.byType(TextField), '요거트');

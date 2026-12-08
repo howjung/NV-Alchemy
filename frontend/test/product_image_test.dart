@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:capstone/features/shop/presentation/product_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -89,6 +91,35 @@ void main() {
     });
   });
 
+  group('상품 사진 (assets/images/products/photos)', () {
+    test('정사각형에 가까우면 cover, 가로·세로로 길면 contain', () {
+      expect(photoFit(600, 600), BoxFit.cover);
+      expect(photoFit(640, 700), BoxFit.cover);
+      expect(photoFit(1010, 473), BoxFit.contain); // p11~p13
+      expect(photoFit(473, 1010), BoxFit.contain);
+      expect(photoFit(0, 0), BoxFit.contain);
+    });
+
+    test('products.csv의 이미지URL 16개는 p01~p16 순서이고 모두 앱 에셋에 있다', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final lines = File('../backend/data/products.csv')
+          .readAsLinesSync()
+          .where((l) => l.trim().isNotEmpty)
+          .toList();
+      expect(lines.first, endsWith('이미지URL'));
+      final paths = [for (final l in lines.skip(1)) l.split(',').last.trim()];
+      expect(paths, [
+        for (var i = 1; i <= 16; i++)
+          'assets/images/products/photos/p${'$i'.padLeft(2, '0')}.jpg',
+      ]);
+      for (final path in paths) {
+        expect(usableImageUrl(path), path);
+        final data = await rootBundle.load(path);
+        expect(data.lengthInBytes, greaterThan(1000), reason: path);
+      }
+    });
+  });
+
   group('ProductImage 위젯', () {
     Future<void> pump(WidgetTester tester, Widget child) => tester.pumpWidget(
       MaterialApp(
@@ -134,6 +165,72 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(asset(_file('chicken')), findsOneWidget);
+    });
+
+    Future<RawImage> loadPhoto(WidgetTester tester, String path) async {
+      await pump(
+        tester,
+        ProductImage(name: '그릭요거트', type: '간식', imageUrl: path),
+      );
+      // 사진을 읽고 푸는 동안에는 일러스트가 보인다
+      expect(asset(_file('yogurt')), findsOneWidget);
+      for (var i = 0; i < 20 && find.byType(RawImage).evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+      return tester.widget<RawImage>(find.byType(RawImage));
+    }
+
+    testWidgets('정사각형 사진(p16)은 cover로 꽉 채운다', (tester) async {
+      final image = await loadPhoto(
+        tester,
+        'assets/images/products/photos/p16.jpg',
+      );
+      expect(image.fit, BoxFit.cover);
+      expect(asset(_file('yogurt')), findsNothing);
+    });
+
+    testWidgets('가로로 긴 사진(p12)은 contain + 흰 배경, 둥근 모서리 유지', (tester) async {
+      final image = await loadPhoto(
+        tester,
+        'assets/images/products/photos/p12.jpg',
+      );
+      expect(image.fit, BoxFit.contain);
+      final box = tester.widget<ColoredBox>(
+        find
+            .ancestor(
+              of: find.byType(RawImage),
+              matching: find.byType(ColoredBox),
+            )
+            .first,
+      );
+      expect(box.color, Colors.white);
+      expect(
+        find.ancestor(
+          of: find.byType(RawImage),
+          matching: find.byType(ClipRRect),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('앱에 없는 사진 경로면 이름·종류 일러스트로 대신한다', (tester) async {
+      await pump(
+        tester,
+        const ProductImage(
+          name: '닭가슴살 1kg',
+          type: '식재료',
+          imageUrl: 'assets/images/products/photos/p99.jpg',
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pumpAndSettle();
+      expect(asset(_file('chicken')), findsOneWidget);
+      expect(find.byType(RawImage), findsNothing);
     });
 
     testWidgets('https 이미지를 불러오지 못하면 이름·종류 일러스트로 대신한다', (tester) async {

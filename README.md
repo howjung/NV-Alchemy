@@ -48,7 +48,7 @@ npm run seed:products -- 다른파일.csv   # 다른 CSV
 
 - CSV 머리글: `이름,종류,가격,판매처,상품URL,칼로리,탄수화물,단백질,지방,이미지URL` (영양 정보 칸과 이미지 칸은 비워도 됩니다)
 - `이미지URL`은 없어도 되는 칸입니다. 값은 앱에 넣은 파일 경로(`assets/images/products/salad.svg`)나 `https://` 주소만 받고,
-  다른 값은 경고를 남기고 비웁니다. 칸 자체가 없는 CSV로 seed하면 DB의 이미지 값은 그대로 둡니다. 지금 CSV는 모두 비워 두었습니다.
+  다른 값은 경고를 남기고 비웁니다. 칸 자체가 없는 CSV로 seed하면 DB의 이미지 값은 그대로 둡니다. 지금 CSV에는 상품 순서대로 `assets/images/products/photos/p01.jpg`~`p16.jpg`가 들어 있습니다.
 - 같은 `상품URL`이 있으면 CSV 값으로 갱신합니다. CSV에서 빠진 상품은 지우지 않고 판매 중지(`isActive=false`)로 바꿉니다.
 
 테스트:
@@ -65,16 +65,18 @@ cd frontend
 flutter pub get
 flutter run -d chrome --dart-define=API_URL=http://localhost:3000
 flutter analyze
-flutter test               # 158개 테스트
+flutter test               # 164개 테스트
 ```
 
 `API_URL`을 넣지 않으면 기본값은 `http://localhost:3000`입니다 (`lib/core/api/auth_api.dart`).
 
 ## 상품 이미지
 
-쇼핑몰 사진을 외부 주소로 불러오지 않고, 앱에 넣은 일러스트를 씁니다 (`frontend/lib/features/shop/presentation/product_image.dart`).
+상품 이미지는 외부 주소로 불러오지 않고 앱에 넣은 파일을 씁니다 (`frontend/lib/features/shop/presentation/product_image.dart`).
 
-1. 상품의 `imageUrl`이 있으면 그 이미지 (불러오지 못하면 2번으로)
+1. 상품의 `imageUrl`이 있으면 그 이미지 (불러오지 못하면 2번으로). 지금은 상품 사진 `photos/p01~p16.jpg`
+   - 정사각형에 가까운 사진(가로/세로 0.8~1.25)은 칸을 꽉 채우고(cover), 가로나 세로로 긴 사진(p11~p13)은
+     잘리지 않게 전부 보여 주며(contain) 남는 곳은 흰 배경으로 채웁니다. 모서리는 둥글게 자릅니다.
 2. 상품 이름 키워드로 고른 일러스트 (앞 규칙이 먼저)
 3. 종류(식재료·밀키트·간식)별 일러스트
 4. 앱 색상에 맞춘 아이콘 카드
@@ -91,10 +93,16 @@ flutter test               # 158개 테스트
 | `stew.svg` | 전골, 어묵탕, 찌개, 짜글이, 국밥 |
 | `type_ingredient.svg` / `type_mealkit.svg` / `type_snack.svg` | 종류: 식재료 / 밀키트 / 간식 |
 
-**출처와 라이선스:** `frontend/assets/images/products/`의 SVG 11개는 이 프로젝트를 위해 직접 그린 일러스트입니다
-(앱 색상 `#12332A`, `#4FB6C9`, `#E9A23B` 등과 물방울 배경). 외부 이미지, 스톡 사진, 쇼핑몰 사진은 쓰지 않았습니다.
+**출처와 라이선스**
+
+- **p01~p16 상품 사진** (`frontend/assets/images/products/photos/`): 각 판매처(SSG.COM, 쿠팡, 컬리) 대표 이미지,
+  수업 발표·시연용, 상용 목적 아님. 번호는 `backend/data/products.csv`의 상품 순서와 같습니다.
+  앱의 쇼핑 탭 아래에도 "상품 이미지 출처: 각 판매처 (수업 발표용)"라고 표시합니다.
+  300KB가 넘던 p07은 가로 600px로 줄였고, 원본은 `frontend/assets_src/`에 두며 커밋하지 않습니다(`.gitignore`).
+- **SVG 일러스트 11개** (`frontend/assets/images/products/*.svg`): 이 프로젝트를 위해 직접 그렸습니다
+  (앱 색상 `#12332A`, `#4FB6C9`, `#E9A23B` 등과 물방울 배경). 사진이 없거나 불러오지 못할 때 대신 나옵니다.
 `salad.svg`, `lunchbox.svg`, `type_mealkit.svg`의 그림 부분은 팀 앱 에셋 `assets/images/shop_0.svg`, `shop_2.svg`, `shop_1.svg`의
-도형을 키워서 옮긴 것입니다 (원본 파일은 그대로 둠). 모두 이 프로젝트 안에서 자유롭게 쓸 수 있습니다.
+도형을 키워서 옮긴 것입니다 (원본 파일은 그대로 둠). 일러스트는 이 프로젝트 안에서 자유롭게 쓸 수 있습니다.
 
 ## 어떤 파일을 어느 폴더에서 가져왔는지
 
