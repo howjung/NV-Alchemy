@@ -1,10 +1,10 @@
 import {
   BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put,
-  StreamableFile, UploadedFile, UseInterceptors,
+  StreamableFile, UploadedFile,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
 import { imageMime } from '../ai/image-mime';
 import { UserId } from '../auth/user-id.decorator';
+import { PhotoUpload } from '../photo-upload';
 import { CreateCommentDto, CreatePostDto, UpdatePostDto } from './dto/post.dto';
 import { PostsService } from './posts.service';
 
@@ -37,9 +37,9 @@ export class PostsController {
     return this.posts.update(userId, id, dto);
   }
 
-  // 사진 올리기(내 글만). multipart의 image 칸, 50MB를 넘으면 multer가 413으로 거절(우리 팀만 쓰므로 원본도 받는다)
+  // 사진 올리기(내 글만). multipart의 image 칸, 5MB를 넘으면 413 '사진이 너무 커요…'(photo-upload.ts)
   @Put(':id/photo')
-  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 50 * 1024 * 1024 } }))
+  @PhotoUpload()
   setPhoto(
     @UserId() userId: number,
     @Param('id', ParseIntPipe) id: number,

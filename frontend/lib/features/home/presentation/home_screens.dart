@@ -34,6 +34,15 @@ class HomeDashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) => const MainShell();
 }
 
+/// 하단 탭바를 본문(AppScreenFrame·ShopPage 등)과 같은 최대 폭 402로 가운데 정렬한다.
+Widget _maxWidth402(Widget child) => Center(
+  heightFactor: 1,
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 402),
+    child: child,
+  ),
+);
+
 class MainShell extends StatefulWidget {
   const MainShell({
     this.initialIndex = 0,
@@ -407,7 +416,8 @@ class _MainShellState extends State<MainShell> {
             ],
           ),
         ),
-        bottomNavigationBar: NavigationBar(
+        // 넓은 화면(크롬)에서도 본문과 같은 최대 폭(402)으로 가운데에 둔다
+        bottomNavigationBar: _maxWidth402(NavigationBar(
           height: 72,
           backgroundColor: Colors.white,
           indicatorColor: const Color(0xFFE4F2F4),
@@ -448,7 +458,7 @@ class _MainShellState extends State<MainShell> {
               label: '프로필',
             ),
           ],
-        ),
+        )),
       ),
     ),
   );

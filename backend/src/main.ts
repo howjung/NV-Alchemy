@@ -5,12 +5,14 @@ import { ValidationPipe } from '@nestjs/common';
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { UniqueViolationFilter } from './unique-violation.filter';
+import { validationException } from './validation-error';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   // 입력 규칙 검사. whitelist: 규칙에 없는 항목은 버린다(userId 위조 방지)
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  // 오류 문구는 한 문장으로: DTO의 한국어 문구, 없으면 '입력값을 확인해 주세요.'(validation-error.ts)
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, exceptionFactory: validationException }));
   app.useGlobalFilters(new UniqueViolationFilter(app.get(HttpAdapterHost).httpAdapter));
   app.enableCors(); // 앱(웹 포함)에서의 요청 허용
 

@@ -851,7 +851,9 @@ class _SocialTabState extends State<SocialTab> {
             onRefresh: () async {
               try {
                 await loadPosts();
-              } catch (_) {}
+              } catch (_) {
+                if (mounted) showAppToast(context, '불러오지 못했어요');
+              }
             },
             child: grid,
           )

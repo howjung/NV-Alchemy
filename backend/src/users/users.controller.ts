@@ -1,10 +1,10 @@
 import {
   BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Put, StreamableFile,
-  UploadedFile, UseInterceptors,
+  UploadedFile,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
 import { imageMime } from '../ai/image-mime';
 import { UserId } from '../auth/user-id.decorator';
+import { PhotoUpload } from '../photo-upload';
 import { ChangePasswordDto, DeleteAccountDto } from './dto/change-password.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UsersService } from './users.service';
@@ -35,9 +35,9 @@ export class UsersController {
     return this.users.remove(userId);
   }
 
-  // 프로필 사진. multipart의 image 칸, 50MB를 넘으면 multer가 413으로 거절(우리 팀만 쓰므로 원본도 받는다)
+  // 프로필 사진. multipart의 image 칸, 5MB를 넘으면 413 '사진이 너무 커요…'(photo-upload.ts)
   @Put('photo')
-  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 50 * 1024 * 1024 } }))
+  @PhotoUpload()
   setPhoto(@UserId() userId: number, @UploadedFile() image?: { buffer: Buffer }) {
     if (!image) throw new BadRequestException('사진을 올려 주세요.');
     if (!imageMime(image.buffer)) throw new BadRequestException('JPG 또는 PNG 사진만 올릴 수 있어요.');

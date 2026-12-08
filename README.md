@@ -55,7 +55,7 @@ npm run seed:products -- 다른파일.csv   # 다른 CSV
 
 ```bash
 npm run build
-npm test                   # 20개 묶음, 135개 테스트
+npm test                   # 22개 묶음, 141개 테스트
 ```
 
 ### 2. 프론트엔드
@@ -65,7 +65,7 @@ cd frontend
 flutter pub get
 flutter run -d chrome --dart-define=API_URL=http://localhost:3000
 flutter analyze
-flutter test               # 200개 테스트
+flutter test               # 226개 테스트
 ```
 
 `API_URL`을 넣지 않으면 기본값은 `http://localhost:3000`입니다 (`lib/core/api/auth_api.dart`).
@@ -123,6 +123,19 @@ npm run points:grant -- smoke.final@example.com 3000
   "구독 주문은 구독 해지로 관리해요"를 보여 주고 [주문 취소]를 숨깁니다.
 - 장바구니는 되살리지 않습니다.
 - 기존 테스트 `order_history_test.dart`, `shop_checkout_test.dart`의 칩 글자 "모의 결제 완료"는 배송 단계 글자로 바꿨습니다.
+
+## 오류 문구 · 사진 업로드 · 화면 폭
+
+- **입력 검사 오류**(`backend/src/validation-error.ts`): DTO에 한국어 문구를 단 검사는 그 문구, class-validator의
+  영어 기본 문구는 "입력값을 확인해 주세요." 한 문장으로 바꿉니다 (`ValidationPipe`의 `exceptionFactory`).
+  서비스 코드가 직접 던지는 한국어 오류는 그대로입니다. 응답은 `{ statusCode: 400, message: '한 문장', error }`.
+- **사진 업로드**(게시물 `PUT /posts/:id/photo`, 프로필 `PUT /users/me/photo`): 한도 5MB (`backend/src/photo-upload.ts`의 `@PhotoUpload()`).
+  넘으면 413 "사진이 너무 커요. 5MB 이하로 올려 주세요." 앱은 사진을 긴 변 1280px, 화질 85로 줄여 올립니다(보통 1MB 아래).
+  AI 사진 분석(`POST /ai/food`)은 이 범위가 아니라 10MB 한도와 multer 기본 문구 그대로입니다.
+- **화면 폭:** 본문과 하단 탭바 모두 최대 폭 402로 가운데 정렬합니다(넓은 크롬 창). 쇼핑 카테고리 메뉴는 화면 폭에 맞춥니다.
+  `frontend/test/screen_width_test.dart`가 폭 320·360·412에서 주요 화면(하단 탭 5개, 쇼핑 탭, 장바구니, 결제 확인,
+  상품 상세, 주문 상세)이 넘치지 않는지 앱 글꼴(Noto Sans KR)로 확인합니다. 로그인 후 실제 데이터 화면과 팝업·시트는
+  이 테스트 밖이라 크롬 개발자 도구로 한 번 더 보는 것이 좋습니다.
 
 ## 앱 아이콘 · 웹 정보
 

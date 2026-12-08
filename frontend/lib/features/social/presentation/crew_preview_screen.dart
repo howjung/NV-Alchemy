@@ -130,6 +130,22 @@ class _CrewPreviewScreenState extends State<CrewPreviewScreen> {
   );
 }
 
+/// 미리보기 사진(서버 글 id → 받는 중이거나 받은 사진). 화면을 다시 그리거나 다시 열어도 한 번만 받는다.
+/// 피드의 postPhotos는 앱 안의 글 id를 키로 써서 따로 둔다.
+final _previewPhotos = <int, Future<Uint8List?>>{};
+
+Future<Uint8List?> _previewPhoto(int postId) =>
+    _previewPhotos[postId] ??= getBytes('/posts/$postId/photo').then(
+      (bytes) {
+        if (bytes == null) _previewPhotos.remove(postId); // 실패하면 다음에 다시 받는다
+        return bytes;
+      },
+      onError: (Object _) {
+        _previewPhotos.remove(postId);
+        return null;
+      },
+    );
+
 class _Photo extends StatelessWidget {
   const _Photo({required this.postId});
 
@@ -141,7 +157,7 @@ class _Photo extends StatelessWidget {
     child: ColoredBox(
       color: AppTheme.border,
       child: FutureBuilder<Uint8List?>(
-        future: getBytes('/posts/$postId/photo'),
+        future: _previewPhoto(postId),
         builder: (context, snapshot) => snapshot.data == null
             ? const SizedBox.expand()
             : Image.memory(snapshot.data!, fit: BoxFit.cover),

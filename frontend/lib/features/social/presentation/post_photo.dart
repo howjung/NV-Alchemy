@@ -7,13 +7,16 @@ import '../../../core/api/auth_api.dart';
 import '../../../core/state/my_posts.dart';
 
 /// 게시물에 올릴 사진을 찍거나 고른다. 취소하면 null.
-/// 원본 해상도 그대로 올린다. 화질 100을 지정하는 건 아이폰 HEIC를 JPEG로 바꾸기 위해서다(웹은 HEIC를 못 그린다).
-// shortcut: 원본은 한 장 수 MB라 DB(무료 500MB)가 빨리 찬다. 사진이 많아지면 파일 저장소(Supabase Storage)로 옮긴다
+/// 긴 변 1280px·화질 85로 줄여 올린다(보통 1MB 아래, 서버 한도 5MB). 화질을 지정하면 아이폰 HEIC도 JPEG로 바뀐다(웹은 HEIC를 못 그린다).
+/// 프로필 사진도 이 함수를 같이 쓴다.
+// shortcut: 사진은 DB(무료 500MB)에 저장한다. 사진이 많아지면 파일 저장소(Supabase Storage)로 옮긴다
 // 테스트에서 바꿔 끼운다.
 Future<Uint8List?> Function(bool camera) pickPostPhoto = (camera) async {
   final file = await ImagePicker().pickImage(
     source: camera ? ImageSource.camera : ImageSource.gallery,
-    imageQuality: 100,
+    maxWidth: 1280,
+    maxHeight: 1280,
+    imageQuality: 85,
   );
   return file?.readAsBytes();
 };

@@ -374,16 +374,20 @@ class _ShopTabState extends State<ShopTab> {
           const SizedBox(height: 12),
           const Text('카테고리 선택', style: _caption),
           const SizedBox(height: 5),
-          AppMenu<String>(
-            tooltip: '카테고리 선택',
-            width: 362,
-            selected: _category,
-            items: [
-              for (final value in [_allCategory, ..._categories])
-                AppMenuItem(value, value),
-            ],
-            onSelected: (value) => setState(() => _category = value),
-            child: _panel([_menuLabel(_category, bold: true)]),
+          // 메뉴 폭은 화면 폭(좌우 여백 뺀 칸)에 맞춘다(좁은 휴대폰에서 넘치지 않게)
+          LayoutBuilder(
+            builder: (context, box) => AppMenu<String>(
+              key: const ValueKey('shop-category-menu'),
+              tooltip: '카테고리 선택',
+              width: box.maxWidth,
+              selected: _category,
+              items: [
+                for (final value in [_allCategory, ..._categories])
+                  AppMenuItem(value, value),
+              ],
+              onSelected: (value) => setState(() => _category = value),
+              child: _panel([_menuLabel(_category, bold: true)]),
+            ),
           ),
           Row(
             children: [
