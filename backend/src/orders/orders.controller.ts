@@ -34,7 +34,7 @@ export class OrdersController {
     return this.orders.findOne(userId, id);
   }
 
-  // POST /orders/:id/cancel : 배송 중 전(결제 3분 이내)까지만 취소. 쓴 포인트는 '주문 취소 환급'으로 돌려준다
+  // POST /orders/:id/cancel : 배송 중 전(결제 2분 미만)까지만 취소. 쓴 포인트는 '주문 취소 환급'으로 돌려준다
   // 이미 취소·배송 시작·구독 첫 회 주문이면 409
   @Post(':id/cancel')
   cancel(@UserId() userId: number, @Param('id', ParseIntPipe) id: number) {

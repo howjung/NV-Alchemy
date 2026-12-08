@@ -415,8 +415,8 @@ void main() {
         'status': 'PAID',
         'createdAt': '2026-12-05T01:00:00.000Z',
         'paidAt': '2026-12-05T01:01:00.000Z',
-        'shippingAt': '2026-12-05T01:04:00.000Z',
-        'deliveredAt': '2026-12-05T01:07:00.000Z',
+        'shippingAt': '2026-12-05T01:03:00.000Z',
+        'deliveredAt': '2026-12-05T01:04:00.000Z',
         'items': [
           {'productName': '그릭요거트', 'price': 12900, 'quantity': 2},
           {'productName': '닭가슴살 1kg', 'price': 62560, 'quantity': 1},
@@ -425,7 +425,7 @@ void main() {
     ];
     await pump(tester, const OrderHistoryScreen(key: ValueKey(2)));
     expect(find.text('그릭요거트 외 1건'), findsOneWidget);
-    expect(find.text('배송 완료'), findsOneWidget); // 결제 6분이 지난 주문
+    expect(find.text('배송 완료'), findsOneWidget); // 결제 3분이 지난 주문
     expect(find.text('그릭요거트 × 2 · 25,800원'), findsOneWidget);
     expect(find.text('88,360원'), findsOneWidget);
   });

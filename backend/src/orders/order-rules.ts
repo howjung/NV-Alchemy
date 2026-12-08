@@ -43,9 +43,9 @@ export function withPayAmount<
 
 // ---- 모의 배송 단계 (작업 4) ----
 // 저장하지 않고 결제 시각(paidAt)으로 계산한다. 시연하기 좋게 짧게 둔다.
-// 주문 완료 → (결제 3분 뒤) 배송 중 → (결제 6분 뒤) 배송 완료. 취소는 배송 중 전까지만.
-export const SHIPPING_AFTER_MIN = 3;
-export const DELIVERED_AFTER_MIN = 6;
+// 주문 완료 → (결제 2분 뒤) 배송 중 → (결제 3분 뒤) 배송 완료. 취소는 배송 중 전(결제 2분 미만)까지만.
+export const SHIPPING_AFTER_MIN = 2;
+export const DELIVERED_AFTER_MIN = 3;
 const MINUTE_MS = 60_000;
 
 /** 배송 중·배송 완료가 되는 시각. 결제 전이면 null. */

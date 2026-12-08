@@ -86,23 +86,26 @@ describe('모의 배송 단계 · 취소 규칙', () => {
   const paidAt = new Date('2026-12-08T03:00:00.000Z');
   const after = (ms: number) => new Date(paidAt.getTime() + ms);
 
-  it('결제 3분 뒤 배송 중, 6분 뒤 배송 완료. 결제 전이면 시각 없음', () => {
+  it('결제 2분 뒤 배송 중, 3분 뒤 배송 완료. 결제 전이면 시각 없음', () => {
     expect(deliveryTimes(paidAt)).toEqual({
-      shippingAt: new Date('2026-12-08T03:03:00.000Z'),
-      deliveredAt: new Date('2026-12-08T03:06:00.000Z'),
+      shippingAt: new Date('2026-12-08T03:02:00.000Z'),
+      deliveredAt: new Date('2026-12-08T03:03:00.000Z'),
     });
     expect(deliveryTimes(null)).toEqual({ shippingAt: null, deliveredAt: null });
     expect(toOrderView({ amount: 1000, pointsUsed: 100, paidAt })).toMatchObject({
       payAmount: 900,
-      shippingAt: new Date('2026-12-08T03:03:00.000Z'),
+      shippingAt: new Date('2026-12-08T03:02:00.000Z'),
     });
   });
 
-  it('취소는 배송 중 전(결제 3분 미만)까지만', () => {
+  it('취소는 배송 중 전(결제 2분 미만)까지만: 1분 59초 가능, 2분부터 불가', () => {
     const paid = { status: 'PAID', paidAt };
+    const shipped = '배송이 시작돼서 취소할 수 없어요.';
     expect(cancelProblem(paid, after(0))).toBeNull();
-    expect(cancelProblem(paid, after(179_999))).toBeNull();
-    expect(cancelProblem(paid, after(180_000))).toBe('배송이 시작돼서 취소할 수 없어요.');
+    expect(cancelProblem(paid, after(119_000))).toBeNull(); // 1분 59초
+    expect(cancelProblem(paid, after(119_999))).toBeNull();
+    expect(cancelProblem(paid, after(120_000))).toBe(shipped); // 2분 (배송 중)
+    expect(cancelProblem(paid, after(180_000))).toBe(shipped); // 3분 (배송 완료)
     expect(cancelProblem({ status: 'CANCELED', paidAt }, after(0))).toBe('이미 취소된 주문이에요.');
     expect(cancelProblem({ status: 'READY', paidAt: null }, after(0))).toBe('결제된 주문만 취소할 수 있어요.');
   });
@@ -305,8 +308,8 @@ describe('주문 상세 · 취소 (OrdersService)', () => {
       pointsUsed: 3000,
       payAmount: 9900,
       fromSubscription: false,
-      shippingAt: new Date(order.paidAt!.getTime() + 180_000),
-      deliveredAt: new Date(order.paidAt!.getTime() + 360_000),
+      shippingAt: new Date(order.paidAt!.getTime() + 120_000),
+      deliveredAt: new Date(order.paidAt!.getTime() + 180_000),
     });
     expect(detail.items[0]).toMatchObject({ productName: '그릭요거트', type: '간식', imageUrl: 'assets/p01.jpg' });
   });
@@ -350,9 +353,15 @@ describe('주문 상세 · 취소 (OrdersService)', () => {
     expect(db.usages().filter((u) => u.reason === '주문 취소 환급')).toHaveLength(1);
   });
 
-  it('취소: 배송이 시작된 주문(결제 3분 뒤)은 409, 그대로 PAID', async () => {
+  it('취소: 결제 1분 59초 뒤에는 된다(DB 조건도 2분 기준)', async () => {
     const db = fakeDb();
-    const order = await paidOrder(db, 500, 180_001);
+    const order = await paidOrder(db, 500, 119_000);
+    expect(await db.service.cancel(7, order.id)).toMatchObject({ status: 'CANCELED' });
+  });
+
+  it('취소: 배송이 시작된 주문(결제 2분 뒤)은 409, 그대로 PAID', async () => {
+    const db = fakeDb();
+    const order = await paidOrder(db, 500, 120_000);
     await expect(db.service.cancel(7, order.id)).rejects.toThrow('배송이 시작돼서 취소할 수 없어요.');
     expect(order.status).toBe('PAID');
     expect(db.usages()).toHaveLength(2);

@@ -35,8 +35,8 @@ Map<String, Object?> _orderRow({
   'canceledAt': status == 'CANCELED'
       ? _paidAt.add(const Duration(minutes: 1)).toIso8601String()
       : null,
-  'shippingAt': _paidAt.add(const Duration(minutes: 3)).toIso8601String(),
-  'deliveredAt': _paidAt.add(const Duration(minutes: 6)).toIso8601String(),
+  'shippingAt': _paidAt.add(const Duration(minutes: 2)).toIso8601String(),
+  'deliveredAt': _paidAt.add(const Duration(minutes: 3)).toIso8601String(),
   'fromSubscription': fromSubscription,
   'items': [
     {
@@ -126,7 +126,7 @@ void main() {
     expect(find.text('-3,000P'), findsOneWidget);
     expect(find.text('9,900원'), findsOneWidget);
     expect(stage(tester), '주문 완료');
-    final shipping = local.add(const Duration(minutes: 3));
+    final shipping = local.add(const Duration(minutes: 2));
     expect(
       find.text('${two(shipping.hour)}:${two(shipping.minute)} 예정'),
       findsOneWidget,
@@ -134,12 +134,17 @@ void main() {
     expect(find.widgetWithText(OutlinedButton, '주문 취소'), findsOneWidget);
   });
 
-  testWidgets('시간이 지나면 배송 중(취소 버튼 사라짐) → 배송 완료', (tester) async {
-    await pumpDetail(tester);
-    await advance(tester, const Duration(minutes: 2)); // 결제 3분 뒤
+  testWidgets('결제 1분 59초까지 취소 가능, 2분에 배송 중(취소 버튼 사라짐), 3분에 배송 완료', (
+    tester,
+  ) async {
+    await pumpDetail(tester); // 결제 1분 뒤
+    await advance(tester, const Duration(seconds: 59)); // 1분 59초
+    expect(stage(tester), '주문 완료');
+    expect(find.widgetWithText(OutlinedButton, '주문 취소'), findsOneWidget);
+    await advance(tester, const Duration(seconds: 1)); // 2분
     expect(stage(tester), '배송 중');
     expect(find.widgetWithText(OutlinedButton, '주문 취소'), findsNothing);
-    await advance(tester, const Duration(minutes: 3)); // 결제 6분 뒤
+    await advance(tester, const Duration(minutes: 1)); // 3분
     expect(stage(tester), '배송 완료');
   });
 

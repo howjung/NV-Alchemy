@@ -81,9 +81,9 @@ flutter test
 | `7a3f580` | 상품 상세 화면 `product_detail_screen.dart`. 카드 전체 탭 → 상세, 카드에는 [장바구니 담기]만 |
 | `e5518f4` | 장바구니: 공유 상태 `core/state/shop_cart.dart`(판매 중 상품 수량 합계), 빨간 배지 `CartIconButton`, 담기 알림 [장바구니 보기](`showAppToast` 선택 버튼), 하단 바 "N개 담김 · 합계 [이동하기]" |
 | `495bf89` | 작업 3 포인트 사용: `point_usage` 테이블(사용 -, 환급·시연용 적립 +), 잔액 = 기록일×5 + 크루 리워드 + point_usage (`streak/point-balance.ts`). `POST /orders/:id/pay { usePoints }` 1P=1원, 초과 시 400, user 줄 잠금 + 한 트랜잭션, `order.pointsUsed`·응답 `payAmount`. 결제 화면 포인트 칸·[전액 사용]. `npm run points:grant` |
-| `f2b33f6` | 작업 4 주문 상세·배송·취소: `order_detail_screen.dart`(사진·금액·포인트·주문 일시·단계). 배송 단계는 저장 없이 결제 3분 뒤 배송 중, 6분 뒤 배송 완료(`order-rules.ts` 상수). `GET /orders/:id`, `POST /orders/:id/cancel`(배송 중 전만, CANCELED + "주문 취소 환급" 한 트랜잭션, 구독 첫 회 주문은 409). `order.canceledAt` 추가. 목록 칩은 배송 단계 |
+| `f2b33f6` | 작업 4 주문 상세·배송·취소: `order_detail_screen.dart`(사진·금액·포인트·주문 일시·단계). 배송 단계는 저장 없이 결제 2분 뒤 배송 중, 3분 뒤 배송 완료(`order-rules.ts`의 `SHIPPING_AFTER_MIN = 2`, `DELIVERED_AFTER_MIN = 3`, 취소 기준도 같은 상수). `GET /orders/:id`, `POST /orders/:id/cancel`(배송 중 전만, CANCELED + "주문 취소 환급" 한 트랜잭션, 구독 첫 회 주문은 409). `order.canceledAt` 추가. 목록 칩은 배송 단계 |
 
-테스트 개수: flutter 198개, npm 134개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다 (2026-12-08 시연용 3000P 적립, 잔액 3005P).
+테스트 개수: flutter 198개, npm 135개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다 (2026-12-08 시연용 3000P 적립, 잔액 3005P).
 
 **남은 작업** (각각 계획부터 보여 주고 승인받기)
 

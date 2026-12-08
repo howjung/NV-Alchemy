@@ -49,8 +49,8 @@ void main() {
             'status': 'PAID',
             'createdAt': '2026-12-05T01:00:00.000Z',
             'paidAt': '2026-12-05T01:00:00.000Z',
-            'shippingAt': '2026-12-05T01:03:00.000Z',
-            'deliveredAt': '2026-12-05T01:06:00.000Z',
+            'shippingAt': '2026-12-05T01:02:00.000Z',
+            'deliveredAt': '2026-12-05T01:03:00.000Z',
             'items': [
               {'productName': '그릭요거트 플레인 400g', 'price': 12900, 'quantity': 2},
             ],
@@ -85,7 +85,7 @@ void main() {
     expect(find.text('2주마다 · 2개 · 1회 25,800원'), findsNWidgets(2));
     expect(find.text('구독 해지'), findsOneWidget); // 진행 중인 구독에만
     expect(find.textContaining('다음 결제'), findsNothing);
-    expect(find.text('배송 완료'), findsOneWidget); // 결제 6분 뒤라 배송 단계 칩
+    expect(find.text('배송 완료'), findsOneWidget); // 결제 3분이 지나 배송 단계 칩
     expect(find.text('25,800원'), findsOneWidget);
   });
 
