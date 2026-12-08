@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/api/shop_api.dart';
 import '../../../core/navigation/app_routes.dart';
+import '../../../core/state/shop_cart.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
 import 'order_history_screen.dart';
@@ -81,6 +82,14 @@ class _ShopCheckoutScreenState extends State<ShopCheckoutScreen> {
           ], fromCart: widget.fromCart);
       _created = order;
       final paid = await payOrder(order.id);
+      if (widget.fromCart) {
+        // 서버는 장바구니 결제가 끝나면 결제한 상품을 장바구니에서 지운다. 배지도 같이 맞춘다.
+        final paidIds = {for (final l in widget.lines) l.product.id};
+        shopCart.set([
+          for (final l in shopCart.lines)
+            if (!paidIds.contains(l.product.id)) l,
+        ]);
+      }
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<bool>(

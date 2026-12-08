@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:capstone/core/state/shop_cart.dart';
 import 'package:capstone/core/api/auth_api.dart';
 import 'package:capstone/core/state/user_data.dart';
 import 'package:capstone/features/profile/presentation/profile_tab.dart';
@@ -73,6 +74,7 @@ void main() {
   // 배송지·카드·구독은 앱 전체가 공유하므로 테스트마다 처음 상태로 돌린다.
   // 배송지·카드는 처음에 비어 있어서, 이 화면 테스트에서는 하나씩 넣고 시작한다
   setUp(() {
+    shopCart.clear(); // 앞 테스트의 장바구니 배지가 남지 않게
     resetUserData();
     userAddresses.add([
       '집',

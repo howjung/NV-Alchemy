@@ -4,7 +4,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/shop_api.dart';
+import '../../../core/state/shop_cart.dart';
+import '../../../core/widgets/app_overlays.dart';
 import '../../../core/theme/app_theme.dart';
+import 'checkout_screens.dart';
 import 'product_image.dart';
 
 // 쇼핑 탭·장바구니·결제·주문 내역 화면이 같이 쓰는 모양과 도움 함수.
@@ -165,11 +168,15 @@ class ShopPage extends StatelessWidget {
     required this.title,
     required this.body,
     this.bottom,
+    this.actions,
     super.key,
   });
   final String title;
   final Widget body;
   final Widget? bottom;
+
+  /// 앱바 오른쪽 버튼(예: 상세 화면의 장바구니 아이콘).
+  final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -178,6 +185,7 @@ class ShopPage extends StatelessWidget {
       title: Text(title),
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.white,
+      actions: actions,
     ),
     body: SafeArea(
       top: false,
@@ -204,3 +212,46 @@ class ShopPage extends StatelessWidget {
           ),
   );
 }
+
+/// 장바구니 아이콘 + 담긴 수량 배지(빨간 동그라미 숫자, 0개면 숨김).
+/// 쇼핑 탭 오른쪽 위와 상세 화면 앱바에 같이 쓴다. 숫자는 shopCart를 따라 바로 바뀐다.
+/// 누르면 장바구니 화면(하단 탭바 없이 전체 화면)을 연다.
+class CartIconButton extends StatelessWidget {
+  const CartIconButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: shopCart,
+    builder: (context, _) {
+      final count = shopCart.count;
+      return IconButton.outlined(
+        tooltip: '장바구니',
+        onPressed: () => Navigator.of(context)
+            .push(MaterialPageRoute<bool>(builder: (_) => const CartScreen())),
+        icon: Badge(
+          key: const ValueKey('cart-badge'),
+          isLabelVisible: count > 0,
+          backgroundColor: AppTheme.danger,
+          textColor: Colors.white,
+          largeSize: 18,
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          offset: const Offset(9, -9),
+          textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+          label: Text(cartBadgeText(count)),
+          child: const Icon(Icons.shopping_bag_outlined, color: shopGreen),
+        ),
+      );
+    },
+  );
+}
+
+/// 담은 뒤 알림: "장바구니에 담았어요 [장바구니 보기]". [bottom]은 화면 아래에서 띄울 높이.
+void showAddedToCart(BuildContext context, {double bottom = 24}) =>
+    showAppToast(
+      context,
+      '장바구니에 담았어요',
+      bottom: bottom,
+      actionLabel: '장바구니 보기',
+      onAction: () => Navigator.of(context)
+          .push(MaterialPageRoute<bool>(builder: (_) => const CartScreen())),
+    );

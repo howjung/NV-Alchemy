@@ -1,4 +1,5 @@
 import '../state/body_metrics.dart';
+import '../state/shop_cart.dart';
 import 'auth_api.dart';
 
 // 쇼핑 탭의 서버 요청.
@@ -77,22 +78,31 @@ List<CartLine> _cart(Object? rows) => [
     ),
 ];
 
-Future<List<CartLine>> fetchCart() async => _cart(await send('GET', '/cart'));
+/// 서버 응답을 공유 상태(shopCart)에도 넣는다. 배지·하단 바가 바로 바뀐다.
+List<CartLine> _keep(List<CartLine> lines) {
+  shopCart.set(lines);
+  return lines;
+}
+
+Future<List<CartLine>> fetchCart() async =>
+    _keep(_cart(await send('GET', '/cart')));
 
 /// 담기(이미 있으면 수량을 더한다). 바뀐 장바구니 전체를 돌려준다.
 Future<List<CartLine>> addToCart(int productId, {int quantity = 1}) async =>
-    _cart(
-      await send('POST', '/cart', {
-        'productId': productId,
-        'quantity': quantity,
-      }),
+    _keep(
+      _cart(
+        await send('POST', '/cart', {
+          'productId': productId,
+          'quantity': quantity,
+        }),
+      ),
     );
 
 Future<List<CartLine>> updateCartLine(int id, int quantity) async =>
-    _cart(await send('PATCH', '/cart/$id', {'quantity': quantity}));
+    _keep(_cart(await send('PATCH', '/cart/$id', {'quantity': quantity})));
 
 Future<List<CartLine>> removeCartLine(int id) async =>
-    _cart(await send('DELETE', '/cart/$id'));
+    _keep(_cart(await send('DELETE', '/cart/$id')));
 
 // ---- 주문 · 모의 결제 ----
 

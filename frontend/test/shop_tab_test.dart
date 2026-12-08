@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:capstone/core/theme/app_theme.dart';
+import 'package:capstone/core/state/shop_cart.dart';
 import 'package:capstone/core/api/auth_api.dart';
 import 'package:capstone/core/state/body_metrics.dart';
 import 'package:capstone/features/home/presentation/home_meal_sheet.dart';
@@ -80,6 +82,7 @@ void main() {
   ];
 
   setUp(() {
+    shopCart.clear(); // 앞 테스트의 장바구니 배지가 남지 않게
     SharedPreferences.setMockInitialValues({'access_token': 't'});
     signedIn = true;
     requests = [];
@@ -111,6 +114,16 @@ void main() {
           return _json(cart);
         }(),
         '/cart' => _json(cart),
+        final path when path.startsWith('/cart/') => () {
+          final id = int.parse(path.split('/').last);
+          if (request.method == 'DELETE') {
+            cart.removeWhere((l) => l['id'] == id);
+          } else {
+            final q = (jsonDecode(request.body) as Map)['quantity'] as int;
+            cart.firstWhere((l) => l['id'] == id)['quantity'] = q;
+          }
+          return _json(cart);
+        }(),
         _ => _json({'message': 'not found'}, 404),
       };
     });
@@ -275,31 +288,108 @@ void main() {
     expect(ys, [...ys]..sort());
   });
 
-  testWidgets('[장바구니 담기]: 배지와 하단 장바구니 바(개수·합계)가 바뀐다', (tester) async {
-    await pump(tester);
-    expect(find.text('장바구니 보기'), findsNothing); // 비어 있으면 바가 없다
-    Future<void> add(String name) async {
-      await tester.tap(
-        find.descendant(
-          of: card(name).first,
-          matching: find.widgetWithText(OutlinedButton, '장바구니 담기'),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
+  Future<void> add(WidgetTester tester, String name) async {
+    await tester.tap(
+      find.descendant(
+        of: card(name).first,
+        matching: find.widgetWithText(OutlinedButton, '장바구니 담기'),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
 
-    await add('그릭요거트 플레인 400g');
-    await add('그릭요거트 플레인 400g');
-    await add('닭가슴살 1kg');
-    expect(find.text('장바구니 3개\n88,360원'), findsOneWidget); // 12,900×2 + 62,560
-    expect(find.text('장바구니 보기'), findsOneWidget);
-    final badge = tester.widget<Badge>(find.byType(Badge));
-    expect(badge.isLabelVisible, isTrue);
+  Badge cartBadge(WidgetTester tester) =>
+      tester.widget<Badge>(find.byKey(const ValueKey('cart-badge')));
+
+  testWidgets('[장바구니 담기]: 빨간 배지(수량 합계)와 하단 바(N개 담김 · 합계)가 바뀐다', (tester) async {
+    await pump(tester);
+    // 비어 있으면 배지 숫자와 바를 숨긴다
+    expect(cartBadge(tester).isLabelVisible, isFalse);
+    expect(find.byKey(const ValueKey('cart-bar')), findsNothing);
+
+    await add(tester, '그릭요거트 플레인 400g');
+    await add(tester, '그릭요거트 플레인 400g');
+    await add(tester, '닭가슴살 1kg');
+    // 종류 2개가 아니라 수량 합계 3개
     expect(
-      find.descendant(of: find.byType(Badge), matching: find.text('3')),
+      find.text('장바구니 3개 담김 · 합계 88,360원'),
+      findsOneWidget,
+    ); // 12,900×2 + 62,560
+    expect(find.text('이동하기'), findsOneWidget);
+    final badge = cartBadge(tester);
+    expect(badge.isLabelVisible, isTrue);
+    expect(badge.backgroundColor, AppTheme.danger);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('cart-badge')),
+        matching: find.text('3'),
+      ),
       findsOneWidget,
     );
     await tester.pump(const Duration(seconds: 5)); // 토스트가 사라지게
+  });
+
+  testWidgets('담으면 "장바구니에 담았어요 [장바구니 보기]"가 하단 바 위에 뜨고, 누르면 장바구니', (
+    tester,
+  ) async {
+    await pump(tester);
+    await add(tester, '닭가슴살 1kg');
+    expect(find.text('장바구니에 담았어요'), findsOneWidget);
+    final snack = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect((snack.margin! as EdgeInsets).bottom, greaterThanOrEqualTo(24 + 56));
+    // 알림 상자는 하단 바보다 위에 있다
+    final toast = find
+        .descendant(of: find.byType(SnackBar), matching: find.byType(Material))
+        .first;
+    expect(
+      tester.getRect(toast).bottom,
+      lessThanOrEqualTo(
+        tester.getRect(find.byKey(const ValueKey('cart-bar'))).top,
+      ),
+    );
+    await tester.tap(find.text('장바구니 보기'));
+    await tester.pumpAndSettle();
+    expect(find.text('장바구니'), findsWidgets);
+    expect(find.text('닭가슴살 1kg'), findsOneWidget);
+    expect(find.byType(ShopTab), findsNothing);
+  });
+
+  testWidgets('[이동하기]는 장바구니를 열고, 거기서 수량을 바꾸거나 빼면 배지·바가 바로 바뀐다', (tester) async {
+    await pump(tester);
+    await add(tester, '그릭요거트 플레인 400g');
+    await add(tester, '닭가슴살 1kg');
+    await tester.pump(const Duration(seconds: 5));
+    final cartReads = called('/cart').length;
+
+    await tester.tap(find.text('이동하기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('수량 늘리기').first); // 요거트 2개
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('장바구니에서 빼기').last); // 닭가슴살 빼기
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.text('장바구니 2개 담김 · 합계 25,800원'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('cart-badge')),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+    // 돌아와서 서버를 다시 읽지 않아도 바뀐다 (GET /cart는 장바구니 화면을 열 때 1번뿐)
+    expect(called('/cart').length, cartReads + 1);
+
+    // 모두 빼면 바와 배지 숫자가 사라진다
+    await tester.tap(find.text('이동하기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('장바구니에서 빼기'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cart-bar')), findsNothing);
+    expect(cartBadge(tester).isLabelVisible, isFalse);
   });
 
   testWidgets('장바구니 아이콘과 상품 카드는 탭바 없는 전체 화면으로 연다', (tester) async {

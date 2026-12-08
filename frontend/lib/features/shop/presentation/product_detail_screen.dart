@@ -32,7 +32,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     setState(() => _adding = true);
     try {
       await addToCart(_p.id);
-      if (mounted) showAppToast(context, '장바구니에 담았어요');
+      if (mounted) showAddedToCart(context); // 아래 고정 버튼 위에 뜬다
     } catch (e) {
       if (mounted) showAppToast(context, errorText(e, '장바구니에 담지 못했어요.'));
     }
@@ -58,6 +58,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     final reason = widget.reason;
     return ShopPage(
       title: '상품 정보',
+      actions: const [
+        Padding(padding: EdgeInsets.only(right: 12), child: CartIconButton()),
+      ],
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
         children: [

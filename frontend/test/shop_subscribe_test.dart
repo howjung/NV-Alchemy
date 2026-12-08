@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:capstone/core/state/shop_cart.dart';
 import 'package:capstone/core/api/auth_api.dart';
 import 'package:capstone/core/api/shop_api.dart';
 import 'package:capstone/features/shop/presentation/subscribe_screen.dart';
@@ -34,6 +35,7 @@ void main() {
   late http.Response Function(Map body) reply;
 
   setUp(() {
+    shopCart.clear(); // 앞 테스트의 장바구니 배지가 남지 않게
     SharedPreferences.setMockInitialValues({'access_token': 't'});
     signedIn = true;
     requests = [];

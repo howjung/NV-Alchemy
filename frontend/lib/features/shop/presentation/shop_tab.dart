@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart' show todayKst;
 import '../../../core/api/shop_api.dart';
+import '../../../core/state/shop_cart.dart';
 import '../../../core/state/body_metrics.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
@@ -28,6 +29,7 @@ const _allCategory = '전체 상품';
 const _categories = ['식재료', '밀키트', '간식'];
 const _sortAi = 'AI 추천순';
 const _sortPrice = '낮은 가격순';
+const _cartBarHeight = 56.0;
 
 String _comma(num value) => value.round().toString().replaceAllMapped(
   RegExp(r'\B(?=(\d{3})+(?!\d))'),
@@ -58,7 +60,6 @@ class _ShopTabState extends State<ShopTab> {
   bool _recsLoading = false;
 
   // 서버 장바구니(배지·하단 장바구니 바)
-  List<CartLine> _cart = const [];
   int? _adding; // 담는 중인 상품 id
 
   bool _started = false;
@@ -90,18 +91,10 @@ class _ShopTabState extends State<ShopTab> {
   Future<void> _refresh() =>
       Future.wait([_loadProducts(), _loadRecs(refresh: true), _loadCart()]);
 
-  int get _cartCount => _cart.fold(0, (sum, l) => sum + l.quantity);
-
-  int get _cartTotal => _cart.fold(
-    0,
-    (sum, l) => l.active ? sum + l.product.price * l.quantity : sum,
-  );
-
   Future<void> _loadCart() async {
     if (!signedIn) return;
     try {
-      final cart = await fetchCart();
-      if (mounted) setState(() => _cart = cart);
+      await fetchCart(); // shopCart(배지·하단 바)가 바뀐다
     } catch (_) {
       // 배지만 못 바꾼다. 장바구니 화면에서 다시 불러온다
     }
@@ -110,22 +103,21 @@ class _ShopTabState extends State<ShopTab> {
   Future<void> _addToCart(ShopProduct p) async {
     setState(() => _adding = p.id);
     try {
-      final cart = await addToCart(p.id);
+      await addToCart(p.id); // shopCart(배지·하단 바)가 바뀐다
       if (!mounted) return;
-      setState(() => _cart = cart);
-      showAppToast(context, '장바구니에 담았어요');
+      // 하단 장바구니 바 위에 띄운다
+      showAddedToCart(context, bottom: 24 + _cartBarHeight);
     } catch (e) {
       if (mounted) showAppToast(context, _message(e, '장바구니에 담지 못했어요.'));
     }
     if (mounted) setState(() => _adding = null);
   }
 
-  /// 장바구니·결제 화면은 전체 화면으로 열어 하단 탭바를 가린다(예전 동작). 돌아오면 장바구니를 다시 읽는다.
-  Future<void> _push(Widget screen) async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute<bool>(builder: (_) => screen));
-    _loadCart();
-  }
+  /// 상세·장바구니 화면은 전체 화면으로 열어 하단 탭바를 가린다(예전 동작).
+  /// 장바구니 숫자는 shopCart가 바로 바꾸므로 돌아와서 다시 읽지 않는다.
+  Future<void> _push(Widget screen) =>
+      Navigator.of(context)
+          .push(MaterialPageRoute<bool>(builder: (_) => screen));
 
   static String _message(Object e, String fallback) => switch (e) {
     ApiException(status: 401) => '로그인이 만료됐어요. 다시 로그인해 주세요.',
@@ -210,7 +202,12 @@ class _ShopTabState extends State<ShopTab> {
               ),
             ),
           ),
-          if (signedIn && _cartCount > 0) _cartBar(),
+          if (signedIn)
+            ListenableBuilder(
+              listenable: shopCart,
+              builder: (_, _) =>
+                  shopCart.count > 0 ? _cartBar() : const SizedBox.shrink(),
+            ),
         ],
       ),
     ),
@@ -239,15 +236,7 @@ class _ShopTabState extends State<ShopTab> {
                 icon: const Icon(Icons.refresh, color: _green),
               ),
               const SizedBox(width: 6),
-              IconButton.outlined(
-                tooltip: '장바구니',
-                onPressed: () => _push(const CartScreen()),
-                icon: Badge(
-                  isLabelVisible: _cartCount > 0,
-                  label: Text('$_cartCount'),
-                  child: const Icon(Icons.shopping_bag_outlined, color: _green),
-                ),
-              ),
+              const CartIconButton(),
             ],
           ],
         ),
@@ -657,34 +646,47 @@ class _ShopTabState extends State<ShopTab> {
     );
   }
 
-  /// 하단 장바구니 바(담은 상품이 있을 때). 예전 쇼핑 탭과 같은 모양.
+  /// 하단 장바구니 바(담은 상품이 1개 이상일 때). 쇼핑 탭 안의 맨 아래라 하단 탭바와 겹치지 않는다.
   Widget _cartBar() => ColoredBox(
+    key: const ValueKey('cart-bar'),
     color: _green,
     child: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 402),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '장바구니 $_cartCount개\n${_won(_cartTotal)}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
+        child: SizedBox(
+          height: _cartBarHeight,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.shopping_bag_outlined,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '장바구니 ${cartBadgeText(shopCart.count)}개 담김 · 합계 ${_won(shopCart.total)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: _green,
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: _green,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: () => _push(const CartScreen()),
+                  child: const Text('이동하기'),
                 ),
-                onPressed: () => _push(const CartScreen()),
-                child: const Text('장바구니 보기'),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

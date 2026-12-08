@@ -82,21 +82,41 @@ Future<bool> showConfirmPopup(
 /// 토스트 (Figma Overlay/…토스트). 글자 폭에 맞춘 알약 모양으로, 짧으면 2초
 /// 길면(12자 초과) 4초 동안 보인다.
 /// [bottom]은 화면 아래에서 띄우는 거리다.
-void showAppToast(BuildContext context, String message, {double bottom = 24}) {
+/// 화면 아래 짧은 알림. [actionLabel]과 [onAction]을 주면 오른쪽에 글자 버튼이 붙는다
+/// (예: "장바구니에 담았어요 [장바구니 보기]"). 버튼이 없으면 예전 모양 그대로다.
+void showAppToast(
+  BuildContext context,
+  String message, {
+  double bottom = 24,
+  String? actionLabel,
+  VoidCallback? onAction,
+}) {
   const style = TextStyle(
     color: Colors.white,
     fontSize: 14,
     fontWeight: FontWeight.w500,
   );
+  final hasAction = actionLabel != null && onAction != null;
   // 앱 글꼴(테마)로 재야 실제 글자 폭과 같아 줄이 꺾이지 않는다.
   final measured = Theme.of(context).textTheme.bodyMedium!.merge(style);
-  final painter = TextPainter(
-    text: TextSpan(text: message, style: measured),
-    textDirection: TextDirection.ltr,
-    textScaler: MediaQuery.textScalerOf(context),
-  )..layout();
-  final textWidth = painter.width;
-  painter.dispose();
+  double widthOf(String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
+  var textWidth = widthOf(message, measured);
+  // 버튼 글자 폭 + 버튼 여백·간격
+  if (hasAction) {
+    textWidth +=
+        widthOf(actionLabel, measured.copyWith(fontWeight: FontWeight.w700)) +
+        40;
+  }
   // 창 폭이 아니라 이 화면이 실제로 차지하는 폭을 기준으로 가운데에 둔다.
   final side = (((context.size?.width ?? 402) - textWidth - 44) / 2).clamp(
     16.0,
@@ -106,11 +126,29 @@ void showAppToast(BuildContext context, String message, {double bottom = 24}) {
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(message, textAlign: TextAlign.center, style: style),
+        content: Text(
+          message,
+          textAlign: hasAction ? TextAlign.start : TextAlign.center,
+          style: style,
+        ),
+        action: hasAction
+            ? SnackBarAction(
+                label: actionLabel,
+                textColor: Colors.white,
+                onPressed: onAction,
+              )
+            : null,
+        // 버튼이 있어도 몇 초 뒤 저절로 닫히게 한다(기본값은 버튼이 있으면 계속 남음)
+        persist: false,
         behavior: SnackBarBehavior.floating,
         margin: EdgeInsets.fromLTRB(side, 0, side, bottom),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-        duration: Duration(seconds: message.length > 12 ? 4 : 2),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          hasAction ? 2 : 11,
+          hasAction ? 8 : 20,
+          hasAction ? 2 : 11,
+        ),
+        duration: Duration(seconds: hasAction || message.length > 12 ? 4 : 2),
         backgroundColor: AppTheme.primary,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),

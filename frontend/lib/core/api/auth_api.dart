@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../state/avatars.dart';
 import '../state/input_rules.dart';
+import '../state/shop_cart.dart';
 import '../state/user_data.dart';
 
 // 서버 주소. 바꿀 때: flutter run --dart-define=API_URL=http://주소:3000
@@ -202,6 +203,7 @@ Future<bool> restoreSession() async {
 Future<void> logout() async {
   _signedUp = null;
   resetAvatars();
+  shopCart.clear(); // 다음 사용자에게 장바구니 배지가 남지 않게
   signedIn = false;
   final prefs = await SharedPreferences.getInstance();
   await prefs.remove(tokenKey);

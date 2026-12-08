@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:capstone/core/state/shop_cart.dart';
 import 'package:capstone/core/api/auth_api.dart';
 import 'package:capstone/core/api/shop_api.dart';
 import 'package:capstone/features/shop/presentation/product_detail_screen.dart';
@@ -65,6 +66,7 @@ void main() {
   late _FakeLauncher launcher;
 
   setUp(() {
+    shopCart.clear(); // 앞 테스트의 장바구니 배지가 남지 않게
     SharedPreferences.setMockInitialValues({'access_token': 't'});
     signedIn = true;
     requests = [];
@@ -215,6 +217,76 @@ void main() {
         PreferredLaunchMode.inAppBrowserView,
       ),
     ]);
+  });
+
+  Map<String, Object?> line(int quantity) => {
+    'id': 1,
+    'productId': 12,
+    'quantity': quantity,
+    'product': {
+      'id': 12,
+      'name': '[풀무원다논] 그릭요거트 플레인 400g',
+      'type': '간식',
+      'price': 4780,
+      'seller': '컬리',
+      'productUrl': 'https://www.kurly.com/goods/5035209',
+      'imageUrl': null,
+      'calories': null,
+      'carbs': null,
+      'protein': null,
+      'fat': null,
+      'isActive': true,
+    },
+  };
+
+  testWidgets('앱바에 장바구니 아이콘: 0개면 배지 숨김, 담으면 빨간 숫자', (tester) async {
+    cartResponse = () => _json([line(2)]);
+    await pump(tester, _plain);
+    final badgeFinder = find.byKey(const ValueKey('cart-badge'));
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: badgeFinder),
+      findsOneWidget,
+    );
+    expect(tester.widget<Badge>(badgeFinder).isLabelVisible, isFalse);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, '장바구니 담기'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Badge>(badgeFinder).isLabelVisible, isTrue);
+    expect(
+      find.descendant(of: badgeFinder, matching: find.text('2')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('앱바 장바구니 아이콘을 누르면 장바구니 화면', (tester) async {
+    cartResponse = () => _json([line(1)]);
+    await pump(tester, _plain);
+    await tester.tap(find.byTooltip('장바구니'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductDetailScreen), findsNothing);
+    expect(find.text('[풀무원다논] 그릭요거트 플레인 400g'), findsOneWidget);
+    expect(find.text('결제하기 · 4,780원'), findsOneWidget);
+  });
+
+  testWidgets('담은 뒤 알림의 [장바구니 보기]를 누르면 장바구니 화면', (tester) async {
+    cartResponse = () => _json([line(1)]);
+    await pump(tester, _plain);
+    await tester.tap(find.widgetWithText(OutlinedButton, '장바구니 담기'));
+    await tester.pumpAndSettle();
+    expect(find.text('장바구니에 담았어요'), findsOneWidget);
+    // 아래 고정 버튼과 겹치지 않는다
+    final toast = find
+        .descendant(of: find.byType(SnackBar), matching: find.byType(Material))
+        .first;
+    expect(
+      tester.getRect(toast).bottom,
+      lessThanOrEqualTo(tester.getRect(find.text('바로 구매')).top),
+    );
+    await tester.tap(find.text('장바구니 보기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductDetailScreen), findsNothing);
+    expect(find.text('결제하기 · 4,780원'), findsOneWidget);
   });
 
   testWidgets('모의 결제 안내와 사진 출처를 보여 준다', (tester) async {
