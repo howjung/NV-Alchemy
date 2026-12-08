@@ -198,6 +198,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       Text(
         none
             ? '영양 정보가 등록되지 않았어요. 판매처에서 확인해 주세요.'
+            // 영양기준에 '추정'이 있으면 실제 상품 값이 아니라 비슷한 음식의 일반값이다
+            : basis != null && basis.contains('추정')
+            ? '비슷한 음식의 일반적인 값으로 추정했어요. 정확한 값은 판매처에서 확인해 주세요.'
             : '영양 정보는 참고용이에요. 정확한 값은 판매처에서 확인해 주세요.',
         style: shopCaption,
       ),

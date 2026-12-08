@@ -217,6 +217,45 @@ describe('쇼핑 추천', () => {
     expect(nutritionClaims('건강한 간식이에요', list[3])).toEqual(['건강한']);
   });
 
+  describe('추정 영양값 (영양기준에 "추정")', () => {
+    const kit = c(4, '차돌박이 숙주볶음 밀키트', '밀키트', {
+      calories: 498, carbs: 26, protein: 42, fat: 25, nutritionBasis: '1인분(300g) 추정',
+    });
+
+    it('영양 특징 표현은 값이 있어도 허용하지 않는다', () => {
+      expect(nutritionClaims('고단백 밀키트예요', kit)).toEqual(['고단백']);
+      expect(nutritionClaims('저지방이라 가벼워요', kit)).toEqual(['저지방']);
+      expect(nutritionClaims('건강한 한 끼예요', kit)).toEqual(['건강한']);
+      expect(nutritionClaims('오늘 저녁 한 끼로 좋아요', kit)).toEqual([]);
+    });
+
+    it('수치를 말하면 "추정"을 함께 써야 한다', () => {
+      expect(nutritionClaims('498kcal라 남은 칼로리 안에 들어와요', kit)).toEqual(['498kcal']);
+      expect(nutritionClaims('1인분 추정 498kcal라 남은 칼로리 안에 들어와요', kit)).toEqual([]);
+      // 추정이 아닌 상품은 그대로
+      expect(nutritionClaims('115kcal라 좋아요', c(1, '닭가슴살', '식재료', { calories: 115 }))).toEqual([]);
+    });
+
+    it('규칙 이유: 칼로리 비교는 "추정"을 붙이고, 추정 단백질 값으로는 단백질 문장을 만들지 않는다', () => {
+      expect(ruleReason(kit, zero, { calories: 2000, protein: 100 })).toBe(
+        '1인분(300g) 추정 498kcal라 오늘 남은 2,000kcal 안에 들어와요',
+      );
+      // 같은 값이 추정이 아니면 단백질 문장이 나온다(42g×4 / 498kcal ≥ 30%)
+      expect(ruleReason({ ...kit, nutritionBasis: '1팩당' }, zero, { calories: 2000, protein: 100 })).toBe(
+        '오늘 단백질이 100g 부족해 단백질 42g이 들어 있는 상품이에요',
+      );
+    });
+
+    it('Gemini가 추정 상품에 영양 특징을 쓰면 규칙 이유(추정 포함)로 바꾼다', () => {
+      const { picks } = cleanAiPicks(
+        [{ productId: 4, reason: '고단백 밀키트라 좋아요' }],
+        new Map([[4, kit]]),
+        (p) => ruleReason(p, zero, { calories: 2000 }),
+      );
+      expect(picks[0].reason).toBe('1인분(300g) 추정 498kcal라 오늘 남은 2,000kcal 안에 들어와요');
+    });
+  });
+
   it('AI 결과가 4개보다 적으면 규칙 결과로 채우고, 6개를 넘지 않는다', () => {
     const rule = [1, 2, 3, 4, 5].map((id) => ({ id, reason: 'r' }));
     expect(mergePicks([{ id: 4, reason: 'ai' }], rule).map((p) => p.id)).toEqual([4, 1, 2, 3]);

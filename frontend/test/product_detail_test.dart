@@ -169,6 +169,55 @@ void main() {
     expect(find.text('105kcal'), findsOneWidget);
     expect(find.text('–'), findsNWidgets(3));
     expect(find.textContaining('참고용'), findsOneWidget);
+    expect(find.textContaining('추정했어요'), findsNothing);
+  });
+
+  testWidgets('영양기준에 "추정"이 있으면 추정 안내 문구로 바꾼다', (tester) async {
+    const ShopProduct kit = (
+      id: 4,
+      name: '[프레시지] 차돌박이 숙주볶음 2인분 냉장 밀키트',
+      type: '밀키트',
+      price: 15900,
+      seller: 'SSG.COM',
+      productUrl: 'https://m.ssg.com/item/itemView.ssg?itemId=4',
+      calories: 498,
+      carbs: 26,
+      protein: 42,
+      fat: 25,
+      nutritionBasis: '1인분(300g) 추정',
+      imageUrl: null,
+    );
+    await pump(tester, kit);
+    expect(find.text('1인분(300g) 추정 영양 정보'), findsOneWidget);
+    expect(find.text('498kcal'), findsOneWidget);
+    expect(find.text('–'), findsNothing);
+    expect(
+      find.text('비슷한 음식의 일반적인 값으로 추정했어요. 정확한 값은 판매처에서 확인해 주세요.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('참고용'), findsNothing);
+  });
+
+  testWidgets('추정값이 칼로리만 있으면 나머지 3칸 –와 추정 안내', (tester) async {
+    const ShopProduct kit = (
+      id: 9,
+      name: '프레시밀 감자 짜글이 밀키트 2~3인분',
+      type: '밀키트',
+      price: 9900,
+      seller: '쿠팡',
+      productUrl: 'https://www.coupang.com/vp/products/9',
+      calories: 320,
+      carbs: null,
+      protein: null,
+      fat: null,
+      nutritionBasis: '1인분(250g) 추정',
+      imageUrl: null,
+    );
+    await pump(tester, kit);
+    expect(find.text('1인분(250g) 추정 영양 정보'), findsOneWidget);
+    expect(find.text('320kcal'), findsOneWidget);
+    expect(find.text('–'), findsNWidgets(3));
+    expect(find.textContaining('추정했어요'), findsOneWidget);
   });
 
   testWidgets('AI 추천 이유는 있을 때만 보인다', (tester) async {

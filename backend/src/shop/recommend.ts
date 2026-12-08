@@ -39,13 +39,28 @@ const CLAIMS: { field: ClaimField; re: RegExp }[] = [
   { field: 'any', re: /영양\s*(소|가|이)?\s*(풍부|가득|균형)|균형\s*(잡힌|있는)|건강한|건강에\s*좋|포만감|다이어트에\s*(좋|효과|도움)|효과적|식이섬유|섬유질|비타민|미네랄/ },
 ];
 
-/** reason에서 이 상품의 등록 영양 값으로 뒷받침되지 않는 영양 표현을 찾는다. 없으면 빈 배열. */
+/** 영양기준에 '추정'이 있으면 실제 상품 값이 아니라 비슷한 음식의 일반값이다. */
+export function isEstimated(c: { nutritionBasis?: string | null }): boolean {
+  return !!c.nutritionBasis?.includes('추정');
+}
+
+/**
+ * reason에서 이 상품의 등록 영양 값으로 뒷받침되지 않는 영양 표현을 찾는다. 없으면 빈 배열.
+ * 추정값 상품은 영양 정보가 없는 상품처럼 영양 특징 표현을 허용하지 않고,
+ * 수치(kcal, g)를 말하면 '추정'을 함께 써야 한다.
+ */
 export function nutritionClaims(text: string, c: Candidate): string[] {
-  const known = { protein: c.protein, fat: c.fat, calories: c.calories, carbs: c.carbs };
+  const estimated = isEstimated(c);
+  const known = estimated
+    ? { protein: null, fat: null, calories: null, carbs: null }
+    : { protein: c.protein, fat: c.fat, calories: c.calories, carbs: c.carbs };
   const hasAny = Object.values(known).some((v) => v != null);
-  return CLAIMS.filter(({ field, re }) => re.test(text) && (field === 'any' ? !hasAny : known[field] == null)).map(
+  const found = CLAIMS.filter(({ field, re }) => re.test(text) && (field === 'any' ? !hasAny : known[field] == null)).map(
     ({ re }) => text.match(re)![0],
   );
+  const number = text.match(/\d[\d,.]*\s*(kcal|g)/);
+  if (estimated && number && !text.includes('추정')) found.push(number[0]);
+  return found;
 }
 
 /** 받침이 있으면 '이', 없으면 '가' (예: 닭가슴살이, 프로틴이, 그릭이, 두부가). */
@@ -105,8 +120,11 @@ function judge(c: Candidate, eaten: Nutrients, goal: Goal) {
   }
 
   // 단백질 판단: 값이 있으면 값으로, 없으면 이름으로(이때 문장은 이름만 근거로 쓴다)
-  const proteinByValue = c.protein != null && c.calories ? (c.protein * 4) / c.calories >= 0.3 : false;
-  const nameWord = c.protein == null ? c.name.match(PROTEIN_WORDS)?.[0] : undefined;
+  // 추정값은 영양 특징의 근거로 쓰지 않는다(값이 없는 상품처럼 이름으로만)
+  const estimated = isEstimated(c);
+  const proteinByValue =
+    !estimated && c.protein != null && c.calories ? (c.protein * 4) / c.calories >= 0.3 : false;
+  const nameWord = c.protein == null || estimated ? c.name.match(PROTEIN_WORDS)?.[0] : undefined;
   if ((proteinByValue || nameWord) && proteinShort !== false) {
     score += 2;
     const need = proteinShort && left.protein != null ? `오늘 단백질이 ${left.protein}g 부족해 ` : '';
