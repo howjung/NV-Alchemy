@@ -664,8 +664,9 @@ void main() {
     ) async {
       final server = await openSocial(tester, [], view: SocialView.explore);
 
-      await tester.ensureVisible(find.text('크루 생성'));
-      await tester.tap(find.text('크루 생성'));
+      // 크루가 하나도 없으면 빈 화면 안내의 [첫 크루 만들기]로 만든다
+      await tester.ensureVisible(find.text('첫 크루 만들기'));
+      await tester.tap(find.text('첫 크루 만들기'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, '러닝 크루');
       await tester.tap(find.widgetWithText(FilledButton, '크루 생성'));

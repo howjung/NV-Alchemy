@@ -29,10 +29,14 @@ class HomeMealSheet extends StatefulWidget {
     required this.initialType,
     required this.meals,
     this.date,
+    this.canAddNew = true,
     super.key,
   });
 
   final DateTime? date;
+
+  /// false면(지난 날짜) 이미 기록한 끼니만 고칠 수 있다. 빈 끼니 탭은 고르지 않고 이유를 보여 준다.
+  final bool canAddNew;
   final String initialType;
   final Map<String, HomeMeal> meals;
 
@@ -56,6 +60,11 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
 
   void _selectType(String type) {
     if (type == _type) return;
+    if (!widget.canAddNew && !widget.meals.containsKey(type)) {
+      // 시트가 토스트를 가리므로 시트 안에 문구로 보여 준다
+      setState(() => _note = '새 식단은 오늘만 기록할 수 있어요');
+      return;
+    }
     setState(() {
       final values = widget.meals[type]?.values;
       for (var i = 0; i < _fields.length; i++) {

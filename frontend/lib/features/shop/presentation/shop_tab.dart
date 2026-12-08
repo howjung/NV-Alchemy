@@ -4,6 +4,7 @@ import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart' show todayKst;
 import '../../../core/api/shop_api.dart';
 import '../../../core/state/shop_cart.dart';
+import '../../../core/state/shop_recs.dart';
 import '../../../core/state/body_metrics.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_overlays.dart';
@@ -55,9 +56,10 @@ class _ShopTabState extends State<ShopTab> {
   String? _productsError;
   bool _productsLoading = false;
 
-  List<Recommendation>? _recs;
-  String? _recsError;
-  bool _recsLoading = false;
+  // AI 추천은 기록 탭 AI 추천 시트와 같은 결과를 쓴다(Gemini를 두 번 부르지 않게)
+  List<Recommendation>? get _recs => shopRecs.items;
+  String? get _recsError => shopRecs.error;
+  bool get _recsLoading => shopRecs.loading;
 
   // 서버 장바구니(배지·하단 장바구니 바)
   int? _adding; // 담는 중인 상품 id
@@ -71,25 +73,40 @@ class _ShopTabState extends State<ShopTab> {
   @override
   void initState() {
     super.initState();
+    shopRecs.addListener(_onRecs);
     if (widget.active) _start();
+  }
+
+  @override
+  void dispose() {
+    shopRecs.removeListener(_onRecs);
+    super.dispose();
+  }
+
+  void _onRecs() {
+    if (mounted) setState(() {});
   }
 
   @override
   void didUpdateWidget(covariant ShopTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !_started) _start();
+    if (widget.active && !_started) {
+      _start();
+    } else if (widget.active && !oldWidget.active && signedIn) {
+      shopRecs.ensure(); // 식단이 바뀌었으면 다시 계산한다
+    }
   }
 
   void _start() {
     _started = true;
     if (!signedIn) return;
     _loadProducts();
-    _loadRecs();
+    shopRecs.ensure();
     _loadCart();
   }
 
   Future<void> _refresh() =>
-      Future.wait([_loadProducts(), _loadRecs(refresh: true), _loadCart()]);
+      Future.wait([_loadProducts(), shopRecs.load(refresh: true), _loadCart()]);
 
   Future<void> _loadCart() async {
     if (!signedIn) return;
@@ -152,28 +169,6 @@ class _ShopTabState extends State<ShopTab> {
     if (items == null && _products != null && mounted) {
       showAppToast(context, error ?? '상품을 불러오지 못했어요.');
     }
-  }
-
-  Future<void> _loadRecs({bool refresh = false}) async {
-    if (!signedIn || _recsLoading) return;
-    setState(() {
-      _recsLoading = true;
-      _recsError = null;
-    });
-    List<Recommendation>? items;
-    String? error;
-    try {
-      items = await fetchRecommendations(refresh: refresh);
-    } catch (e) {
-      error = _message(e, 'AI 추천을 불러오지 못했어요.');
-    }
-    if (!mounted) return;
-    setState(() {
-      _recsLoading = false;
-      if (items != null) _recs = items;
-      // 지난 추천이 있으면 그대로 두고 안내만 한다
-      _recsError = items == null ? error : null;
-    });
   }
 
   // ---- 화면 ----
@@ -548,7 +543,7 @@ class _ShopTabState extends State<ShopTab> {
             ] else ...[
               Expanded(child: Text(_recsError!, style: _caption)),
               TextButton(
-                onPressed: () => _loadRecs(),
+                onPressed: () => shopRecs.load(),
                 child: const Text('AI 추천 다시 받기'),
               ),
             ],

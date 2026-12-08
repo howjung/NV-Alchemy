@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:capstone/core/theme/app_theme.dart';
 import 'package:capstone/core/state/shop_cart.dart';
+import 'package:capstone/core/state/shop_recs.dart';
 import 'package:capstone/core/api/auth_api.dart';
 import 'package:capstone/core/state/body_metrics.dart';
 import 'package:capstone/features/home/presentation/home_meal_sheet.dart';
@@ -83,6 +84,7 @@ void main() {
 
   setUp(() {
     shopCart.clear(); // 앞 테스트의 장바구니 배지가 남지 않게
+    shopRecs.clear(); // 앞 테스트의 추천(공유 상태)이 남지 않게
     SharedPreferences.setMockInitialValues({'access_token': 't'});
     signedIn = true;
     requests = [];

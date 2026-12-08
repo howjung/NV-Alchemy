@@ -89,7 +89,8 @@ void main() {
       const Scaffold(body: SocialTab(initialView: SocialView.feed)),
     );
     postsFail = true;
-    await tester.drag(find.byType(GridView), const Offset(0, 500));
+    // 글이 없으면 빈 화면 안내가 보인다(당겨서 새로고침은 그대로)
+    await tester.drag(find.text('아직 게시물이 없어요'), const Offset(0, 500));
     await tester.pump(); // 당겨서 새로고침 시작
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -103,7 +104,8 @@ void main() {
       tester,
       const Scaffold(body: SocialTab(initialView: SocialView.feed)),
     );
-    await tester.drag(find.byType(GridView), const Offset(0, 500));
+    // 글이 없으면 빈 화면 안내가 보인다(당겨서 새로고침은 그대로)
+    await tester.drag(find.text('아직 게시물이 없어요'), const Offset(0, 500));
     await tester.pump(); // 당겨서 새로고침 시작
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();

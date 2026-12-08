@@ -15,6 +15,7 @@ import '../../records/presentation/records_tab.dart';
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart';
 import '../../../core/state/my_posts.dart';
+import '../../../core/state/shop_recs.dart';
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/user_data.dart';
 import '../../../core/state/body_metrics.dart';
@@ -103,6 +104,7 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     pointsNotifier.value = null; // 다른 계정의 잔액이 남지 않게
+    shopRecs.clear(); // 다른 계정의 추천도 남지 않게
     unreadNotifier.value = !_online; // 서버 알림은 불러온 뒤에 점을 켠다
     if (_online) _load();
   }
@@ -236,6 +238,7 @@ class _MainShellState extends State<MainShell> {
       () {
         (_mealsByDate[date] ??= {})[meal.type] = meal;
         if (created case final id?) _mealIds[slot] = [id];
+        shopRecs.markStale(); // 오늘 식단이 바뀌어 추천을 다음에 볼 때 다시 받는다
       },
     );
   }
@@ -254,6 +257,7 @@ class _MainShellState extends State<MainShell> {
       final meals = _mealsByDate[date];
       meals?.remove(type);
       if (meals != null && meals.isEmpty) _mealsByDate.remove(date);
+      shopRecs.markStale();
     },
   );
 

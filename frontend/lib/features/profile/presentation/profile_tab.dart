@@ -15,6 +15,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../social/presentation/post_detail_screen.dart';
 import '../../social/presentation/post_moderation.dart';
 import '../../social/presentation/post_photo.dart';
+import '../../social/presentation/social_tab.dart' show SocialComposeScreen;
 import '../../social/presentation/user_avatar.dart';
 import '../../../core/state/avatars.dart';
 import '../../../core/widgets/app_overlays.dart';
@@ -806,9 +807,11 @@ class _ProfileTabState extends State<ProfileTab> {
   Widget _metrics(BuildContext context, StateSetter refresh) {
     final gap = goalGap;
     final remaining = numText(double.parse(gap.remaining.toStringAsFixed(1)));
-    // 시연 기준일(홈과 같은 10월 21일)에서 주 0.5kg 속도로 계산한다.
+    // 오늘(로그인 전 예시는 시연 기준일 10월 21일)에서 주 0.5kg 속도로 계산한다.
     final weeks = (gap.remaining / .5).ceil();
-    final reach = DateTime(2026, 10, 21).add(Duration(days: weeks * 7));
+    final reach = (widget.today ?? DateTime(2026, 10, 21)).add(
+      Duration(days: weeks * 7),
+    );
     final macros = macroGoals;
     final energy = [macros.carbs * 4, macros.protein * 4, macros.fat * 9];
     final total = energy.fold(0, (a, b) => a + b);
@@ -1743,6 +1746,33 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
+  /// 게시물이 없을 때 여기서 바로 올린다(소셜 탭 "새 게시물"과 같은 화면, 크루와 무관한 글).
+  Future<void> _writePost(BuildContext context, StateSetter refresh) async {
+    final result = await Navigator.of(context)
+        .push<
+          ({String caption, String meal, String visibility, Uint8List? photo})
+        >(
+          MaterialPageRoute(
+            builder: (_) => SocialComposeScreen(inCrew: inCrew.value),
+          ),
+        );
+    if (result == null || !context.mounted) return;
+    try {
+      await addMyPost(
+        caption: result.caption,
+        meal: result.meal,
+        visibility: result.visibility,
+        crew: false,
+        photo: result.photo,
+      );
+    } on ApiException catch (e) {
+      if (context.mounted) _toast(context, e.message);
+      return;
+    }
+    refresh(() {});
+    if (context.mounted) _toast(context, '게시물을 올렸어요');
+  }
+
   // 프로필 · 게시물 관리: 내가 올린 게시물의 내용·공개 범위 수정과 삭제.
   Widget _managePosts(BuildContext context, StateSetter refresh) {
     final posts = myPosts.value;
@@ -1752,6 +1782,14 @@ class _ProfileTabState extends State<ProfileTab> {
           const Icon(Icons.photo_library_outlined, color: _muted, size: 28),
           const SizedBox(height: 8),
           const Center(child: Text('올린 게시물이 없어요.')),
+          const SizedBox(height: 12),
+          Center(
+            child: FilledButton.icon(
+              onPressed: () => _writePost(context, refresh),
+              icon: const Icon(Icons.add),
+              label: const Text('게시물 올리기'),
+            ),
+          ),
         ])
       else
         _menu([

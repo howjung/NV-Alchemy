@@ -435,11 +435,32 @@ class _SocialTabState extends State<SocialTab> {
 
   Widget _exploreList(List<int> shown) {
     final cards = _cards;
+    // 검색하지 않았는데 크루가 하나도 없으면 첫 크루를 만들게 한다
+    final noCrews = cards.isEmpty && _query.trim().isEmpty;
     return ListView(
       key: const PageStorageKey('crew-explore'),
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
       children: [
-        if (shown.isEmpty)
+        if (noCrews)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 28),
+            child: Column(
+              children: [
+                const Text(
+                  '아직 크루가 없어요',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  '크루를 만들고 함께 식단을 인증해 보세요.',
+                  style: TextStyle(color: _muted),
+                ),
+                const SizedBox(height: 20),
+                _button('첫 크루 만들기', _create, icon: Icons.add, pill: true),
+              ],
+            ),
+          )
+        else if (shown.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 28),
             child: Center(child: Text('검색 결과가 없어요.')),
@@ -501,11 +522,13 @@ class _SocialTabState extends State<SocialTab> {
                 const Divider(height: 1, color: AppTheme.border),
             ],
           ),
-        const SizedBox(height: 14),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 40),
-          child: _button('크루 생성', _create, icon: Icons.add, pill: true),
-        ),
+        if (!noCrews) ...[
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 40),
+            child: _button('크루 생성', _create, icon: Icons.add, pill: true),
+          ),
+        ],
       ],
     );
   }
@@ -730,6 +753,25 @@ class _SocialTabState extends State<SocialTab> {
         ],
       ),
       const SizedBox(height: 20),
+      if (signedIn && _crewPosts.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            children: [
+              const Text(
+                '아직 인증 글이 없어요',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                '오늘 먹은 식단 사진으로 첫 인증을 남겨 보세요.',
+                style: TextStyle(color: _muted, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              _button('첫 인증하기', () => _compose(crew: true), pill: true),
+            ],
+          ),
+        ),
       // 로그인하면 서버의 크루 인증 글(내 글 + 크루원 글)
       for (final post in signedIn ? _crewPosts : const <MyPost>[]) ...[
         CrewPostCard(
@@ -846,6 +888,10 @@ class _SocialTabState extends State<SocialTab> {
         return _tappableTile(sample, () => _openPost(sample));
       },
     );
+    // 글이 하나도 없으면 빈 격자 대신 안내한다(당겨서 새로고침은 그대로)
+    final body = posts.isEmpty && samples.isEmpty
+        ? _feedEmpty(searched: query.isNotEmpty)
+        : grid;
     // 당겨서 새로고침: 다른 사람이 새로 올린 글을 받는다(로그인 후).
     return signedIn
         ? RefreshIndicator(
@@ -856,10 +902,38 @@ class _SocialTabState extends State<SocialTab> {
                 if (mounted) showAppToast(context, '불러오지 못했어요');
               }
             },
-            child: grid,
+            child: body,
           )
-        : grid;
+        : body;
   }
+
+  Widget _feedEmpty({required bool searched}) => ListView(
+    physics: const AlwaysScrollableScrollPhysics(),
+    padding: const EdgeInsets.fromLTRB(20, 64, 20, 24),
+    children: [
+      if (searched)
+        const Center(child: Text('검색 결과가 없어요.'))
+      else ...[
+        const Center(
+          child: Text(
+            '아직 게시물이 없어요',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Center(
+          child: Text(
+            '오늘 먹은 식단을 사진으로 남겨 보세요.',
+            style: TextStyle(color: _muted),
+          ),
+        ),
+        const SizedBox(height: 24),
+        Center(
+          child: _button('첫 게시물 올리기', _compose, icon: Icons.add, pill: true),
+        ),
+      ],
+    ],
+  );
 
   // 이미지가 InkWell을 가리지 않도록 탭 영역을 이미지 위에 겹친다.
   Widget _tappableTile(int index, VoidCallback onTap, [int? postId]) => Stack(

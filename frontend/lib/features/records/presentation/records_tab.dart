@@ -5,12 +5,15 @@ import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart';
 import '../../../core/state/user_data.dart';
 import '../../../core/state/body_metrics.dart';
+import '../../../core/state/shop_recs.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/antifreeze_widgets.dart';
 import '../../../core/widgets/app_overlays.dart';
 import '../../../core/widgets/app_screen_frame.dart';
 import '../../home/presentation/home_meal_sheet.dart';
 import '../../home/presentation/home_record_sheets.dart';
+import '../../shop/presentation/product_detail_screen.dart';
+import '../../shop/presentation/shop_ui.dart';
 
 class RecordsTab extends StatefulWidget {
   const RecordsTab({
@@ -55,13 +58,23 @@ class _RecordsTabState extends State<RecordsTab> {
     if (_date == oldWidget.today) _date = widget.today;
   }
 
-  Future<void> _save(Future<String?> request) async {
-    final error = await request;
-    if (mounted && error != null) showAppToast(context, error);
+  /// 저장 결과를 알린다(홈과 같은 방식). 서버 저장은 오래 걸릴 수 있어 먼저 안내한다.
+  Future<void> _save(Future<String?> Function() request, String done) async {
+    if (signedIn) showAppToast(context, '저장하는 중이에요');
+    final error = await request();
+    if (mounted) showAppToast(context, error ?? done);
   }
+
+  /// 서버는 새 식단을 오늘 날짜에만 받는다. 입력하기 전에 알려 준다.
+  bool get _newMealLocked => signedIn && _date != widget.today;
+  static const _todayOnly = '새 식단은 오늘만 기록할 수 있어요';
 
   Future<void> _recordWeight() async {
     final date = _date;
+    if (date.isAfter(widget.today)) {
+      showAppToast(context, '미래 날짜에는 체중을 기록할 수 없어요');
+      return;
+    }
     final value = await showHomeSheet<double>(
       context,
       WeightRecordSheet(
@@ -70,21 +83,31 @@ class _RecordsTabState extends State<RecordsTab> {
       ),
     );
     if (!mounted || value == null) return;
-    await _save(widget.onWeightSaved(date, value));
+    await _save(() => widget.onWeightSaved(date, value), '저장했어요');
   }
 
   Future<void> _recordMeal(String type) async {
     final date = _date;
+    final meals = widget.mealsByDate[date] ?? const <String, HomeMeal>{};
+    if (_newMealLocked && !meals.containsKey(type)) {
+      showAppToast(context, _todayOnly);
+      return;
+    }
     final meal = await showHomeSheet<HomeMeal>(
       context,
       HomeMealSheet(
         initialType: type,
-        meals: widget.mealsByDate[date] ?? const {},
+        meals: meals,
         date: date,
+        canAddNew: !_newMealLocked,
       ),
     );
     if (!mounted || meal == null) return;
-    await _save(widget.onMealSaved(date, meal));
+    final verb = meals.containsKey(meal.type) ? '수정' : '기록';
+    await _save(
+      () => widget.onMealSaved(date, meal),
+      '${meal.type} 식단을 $verb했어요',
+    );
   }
 
   /// 이 날의 남은 칼로리·탄단지(목표 - 먹은 양). 음수는 초과.
@@ -114,6 +137,7 @@ class _RecordsTabState extends State<RecordsTab> {
     // 로그인하면 문장은 서버(Gemini), 숫자는 앱이 계산한다. 예시 화면은 Figma 값을 그대로 둔다.
     final live = signedIn;
     final tip = live ? fetchTip() : null;
+    if (live) shopRecs.ensure(); // 이미 받은 추천이 있으면 다시 부르지 않는다
     final rows = live
         ? _calc()
         : const [
@@ -221,9 +245,17 @@ class _RecordsTabState extends State<RecordsTab> {
               _aiCard(Colors.white, [
                 const Text('이 상품이 잘 맞아요', style: _bold),
                 const SizedBox(height: 8),
-                _aiProduct('곤약밥 소불고기 밀키트 2인', '520kcal · 단 31g', '92%'),
-                const Divider(color: _line),
-                _aiProduct('수비드 닭가슴살 샐러드', '380kcal · 단 34g', '96%'),
+                // 로그인하면 쇼핑 탭과 같은 서버 추천(오늘 식단 기준)을 보여 준다
+                if (live)
+                  ListenableBuilder(
+                    listenable: shopRecs,
+                    builder: (context, _) => _liveProducts(context),
+                  )
+                else ...[
+                  _aiProduct('곤약밥 소불고기 밀키트 2인', '520kcal · 단 31g', '92%'),
+                  const Divider(color: _line),
+                  _aiProduct('수비드 닭가슴살 샐러드', '380kcal · 단 34g', '96%'),
+                ],
               ]),
               const SizedBox(height: 12),
               PrimaryButton(
@@ -256,6 +288,65 @@ class _RecordsTabState extends State<RecordsTab> {
       children: children,
     ),
   );
+
+  /// 서버 추천 상위 3개. 누르면 상품 상세(뒤로 가면 이 시트로 돌아온다).
+  Widget _liveProducts(BuildContext context) {
+    final items = shopRecs.items;
+    if (shopRecs.loading && (items == null || shopRecs.stale)) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (items == null) {
+      return Row(
+        children: [
+          Expanded(
+            child: Text(shopRecs.error ?? '추천 상품을 불러오지 못했어요', style: _muted),
+          ),
+          TextButton(onPressed: shopRecs.load, child: const Text('다시 시도')),
+        ],
+      );
+    }
+    if (items.isEmpty) {
+      return const Text('아직 추천할 상품이 없어요', style: _muted);
+    }
+    final top = items.take(3).toList();
+    return Column(
+      children: [
+        for (final (i, r) in top.indexed) ...[
+          if (i > 0) const Divider(color: _line),
+          InkWell(
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    ProductDetailScreen(product: r.product, reason: r.reason),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  productHeader(
+                    r.product,
+                    trailing: Text(won(r.product.price), style: shopBold),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    r.reason,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: shopAi, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 
   Widget _aiProduct(String name, String nutrition, String match) => Row(
     children: [
@@ -763,9 +854,15 @@ class _RecordsTabState extends State<RecordsTab> {
     );
     if (!mounted || result == null) return;
     if (result.deleted) {
-      await _save(widget.onMealDeleted(date, meal.type));
+      await _save(
+        () => widget.onMealDeleted(date, meal.type),
+        '${meal.type} 식단을 삭제했어요',
+      );
     } else {
-      await _save(widget.onMealSaved(date, result.meal));
+      await _save(
+        () => widget.onMealSaved(date, result.meal),
+        '${meal.type} 식단을 수정했어요',
+      );
     }
   }
 
@@ -970,8 +1067,18 @@ class _MealDetailsSheetState extends State<_MealDetailsSheet> {
               borderRadius: BorderRadius.circular(16),
             ),
           ),
-          onPressed: () =>
-              Navigator.pop(context, (deleted: true, meal: widget.meal)),
+          onPressed: () async {
+            // 시트를 닫기 전에 묻는다. 취소하면 시트가 그대로 남는다
+            final confirmed = await showConfirmPopup(
+              context,
+              title: '${widget.meal.type} 식단을 삭제할까요?',
+              message: '삭제한 기록은 되돌릴 수 없어요.',
+              confirmLabel: '삭제',
+            );
+            if (confirmed && context.mounted) {
+              Navigator.pop(context, (deleted: true, meal: widget.meal));
+            }
+          },
           child: const Text(
             '식단 삭제',
             style: TextStyle(fontWeight: FontWeight.bold),
