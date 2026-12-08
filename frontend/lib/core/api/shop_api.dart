@@ -109,10 +109,13 @@ Future<List<CartLine>> removeCartLine(int id) async =>
 typedef OrderLine = ({String productName, int price, int quantity});
 
 /// 주문. 금액은 서버가 등록 가격 × 수량으로 계산한 값이다.
+/// [payAmount] = [amount](상품 금액) − [pointsUsed](쓴 포인트, 1P = 1원). 서버가 계산한다.
 typedef ShopOrder = ({
   int id,
   String orderName,
   int amount,
+  int pointsUsed,
+  int payAmount,
   String status, // READY(결제 전) · PAID(모의 결제 완료) · CANCELED
   DateTime createdAt,
   DateTime? paidAt,
@@ -123,6 +126,8 @@ ShopOrder _order(Map<String, dynamic> row) => (
   id: row['id'] as int,
   orderName: row['orderName'] as String,
   amount: row['amount'] as int,
+  pointsUsed: row['pointsUsed'] as int? ?? 0,
+  payAmount: row['payAmount'] as int? ?? row['amount'] as int,
   status: row['status'] as String,
   createdAt: DateTime.parse(row['createdAt'] as String).toLocal(),
   paidAt: switch (row['paidAt']) {
@@ -153,8 +158,9 @@ Future<ShopOrder> createOrder(
 );
 
 /// 모의 결제(실제 결제 없음). 결제된 주문을 돌려준다.
-Future<ShopOrder> payOrder(int id) async =>
-    _order(await send('POST', '/orders/$id/pay'));
+/// [usePoints]만큼 포인트를 쓴다. 보유·결제 금액을 넘는지는 서버가 다시 확인한다(넘으면 400).
+Future<ShopOrder> payOrder(int id, {int usePoints = 0}) async =>
+    _order(await send('POST', '/orders/$id/pay', {'usePoints': usePoints}));
 
 /// 결제 끝난 내 주문(최근 순).
 Future<List<ShopOrder>> fetchOrders() async => [

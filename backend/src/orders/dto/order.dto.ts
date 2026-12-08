@@ -32,3 +32,9 @@ export class CreateOrderDto {
   @IsOptional() @IsBoolean()
   fromCart?: boolean;
 }
+
+// POST /orders/:id/pay { usePoints? }  1P = 1원. 없으면 0. 보유·결제 금액을 넘는지는 서버가 결제 때 확인한다.
+export class PayOrderDto {
+  @IsOptional() @IsInt() @Min(0)
+  usePoints?: number;
+}

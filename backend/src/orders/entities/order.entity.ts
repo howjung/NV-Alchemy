@@ -27,6 +27,10 @@ export class Order {
   @Column({ type: 'int' })
   amount: number; // 서버의 product.price × 수량 합계로만 정한다
 
+  // 결제할 때 쓴 포인트(1P = 1원). 최종 결제 금액 = amount - pointsUsed
+  @Column({ type: 'int', default: 0 })
+  pointsUsed: number;
+
   // 장바구니에서 주문했으면 결제 뒤 장바구니에서 뺀다
   @Column({ default: false })
   fromCart: boolean;

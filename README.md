@@ -55,7 +55,7 @@ npm run seed:products -- 다른파일.csv   # 다른 CSV
 
 ```bash
 npm run build
-npm test                   # 19개 묶음, 112개 테스트
+npm test                   # 20개 묶음, 125개 테스트
 ```
 
 ### 2. 프론트엔드
@@ -65,10 +65,37 @@ cd frontend
 flutter pub get
 flutter run -d chrome --dart-define=API_URL=http://localhost:3000
 flutter analyze
-flutter test               # 187개 테스트
+flutter test               # 191개 테스트
 ```
 
 `API_URL`을 넣지 않으면 기본값은 `http://localhost:3000`입니다 (`lib/core/api/auth_api.dart`).
+
+## 포인트
+
+잔액은 DB에 따로 저장하지 않고 `GET /points`를 부를 때마다 더합니다 (`backend/src/streak/point-balance.ts`).
+
+```
+잔액 = 식단 기록한 날 수 × 5P (record_day) + 크루 리워드 (crew_reward) + 사용·환급·시연용 적립 (point_usage)
+```
+
+**결제할 때 포인트 사용** (`POST /orders/:id/pay { usePoints }`)
+
+- 1P = 1원, 1P 단위, 최소 사용 금액은 없습니다. 보유 포인트와 상품 금액을 넘으면 서버가 400으로 거절합니다.
+- 서버가 최종 결제 금액(`payAmount` = 상품 금액 − `pointsUsed`)을 계산합니다. 결제와 포인트 차감은
+  한 트랜잭션에서 처리하고, 같은 사람의 포인트 결제는 `user` 줄을 잠가서 하나씩 처리합니다.
+- 차감 내역은 `point_usage`에 `-금액 / "주문 결제 사용"`으로 남고, 앱의 포인트 내역에도 나옵니다.
+- 주문 취소는 아직 없습니다. 작업 4에서 취소를 만들 때 `point_usage`에 `+금액 / "주문 취소 환급"` 줄을 넣으면 됩니다.
+- 구독 첫 회 결제에서는 포인트를 쓰지 않습니다.
+
+**시연용 포인트 넣기** (API로는 열지 않고 명령으로만):
+
+```bash
+cd backend
+npm run points:grant -- smoke.final@example.com 3000
+```
+
+- 가입한 이메일과 1~1,000,000 사이의 정수를 받습니다. `point_usage`에 `+포인트 / "시연용 적립"` 한 줄을 넣고 지금 잔액을 보여 줍니다.
+- `.env`의 `DATABASE_URL`로 연결합니다 (`seed:products`와 같은 방식).
 
 ## 상품 이미지
 

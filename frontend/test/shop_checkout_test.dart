@@ -57,6 +57,8 @@ void main() {
   late List<Map<String, Object?>> orders;
   late Map<int, Map<String, Object?>> products;
   late int payStatus;
+  late int pointBalance;
+  late bool pointsFail;
 
   setUp(() {
     shopCart.clear(); // 앞 테스트의 장바구니 배지가 남지 않게
@@ -65,6 +67,8 @@ void main() {
     requests = [];
     orders = [];
     payStatus = 200;
+    pointBalance = 3000;
+    pointsFail = false;
     products = {
       1: _productRow(1, '그릭요거트', 12900),
       2: _productRow(2, '닭가슴살 1kg', 62560),
@@ -80,6 +84,10 @@ void main() {
       requests.add(request);
       final path = request.url.path;
       if (path == '/cart' && request.method == 'GET') return _json(cart);
+      if (path == '/points') {
+        if (pointsFail) return _json({'message': '오류'}, 500);
+        return _json({'balance': pointBalance, 'history': []});
+      }
       if (path.startsWith('/cart/')) {
         final id = int.parse(path.split('/').last);
         if (request.method == 'DELETE') {
@@ -126,6 +134,14 @@ void main() {
         if (order['status'] == 'PAID') {
           return _json({'message': '이미 결제된 주문이에요.'}, 409);
         }
+        // 서버처럼 보유·결제 금액을 넘는 포인트는 400
+        final use = (jsonDecode(request.body) as Map)['usePoints'] as int;
+        if (use > pointBalance || use > (order['amount'] as int)) {
+          return _json({'message': '보유 포인트보다 많이 쓸 수 없어요.'}, 400);
+        }
+        pointBalance -= use;
+        order['pointsUsed'] = use;
+        order['payAmount'] = (order['amount'] as int) - use;
         order['status'] = 'PAID';
         order['paidAt'] = '2026-12-05T01:01:00.000Z';
         if (order['fromCart'] == true) {
@@ -200,8 +216,9 @@ void main() {
     expect(find.text('12,900원 × 2'), findsOneWidget);
     expect(find.text('판매 끝난 간식'), findsNothing);
     expect(called('POST', '/orders'), isEmpty);
-    // 카드·결제수단·배송지 입력은 없다
-    expect(find.byType(TextField), findsNothing);
+    // 카드·결제수단·배송지 입력은 없다(입력칸은 포인트 하나뿐)
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byKey(const ValueKey('checkout-points')), findsOneWidget);
 
     await tester.tap(find.text('결제하기 · 88,360원'));
     await tester.pumpAndSettle();
@@ -280,6 +297,110 @@ void main() {
     expect(called('POST', '/orders'), hasLength(1)); // 주문은 한 번만 만든다
     expect(called('POST', '/orders/1/pay'), hasLength(2));
     expect(find.text('모의 결제가 완료됐어요'), findsOneWidget);
+  });
+
+  TextField pointsField(WidgetTester tester) =>
+      tester.widget<TextField>(find.byKey(const ValueKey('checkout-points')));
+
+  testWidgets('포인트: 보유 포인트 표시, [전액 사용]으로 결제, 완료 화면에 사용 내역', (tester) async {
+    await pump(
+      tester,
+      const ShopCheckoutScreen(lines: [(product: _single, quantity: 1)]),
+    );
+    expect(find.text('보유 3,000P'), findsOneWidget);
+    expect(find.text('결제하기 · 9,900원'), findsOneWidget);
+
+    await tester.tap(find.text('전액 사용'));
+    await tester.pumpAndSettle();
+    expect(pointsField(tester).controller!.text, '3000');
+    expect(find.text('-3,000P'), findsOneWidget);
+    await tester.tap(find.text('결제하기 · 6,900원'));
+    await tester.pumpAndSettle();
+
+    expect(jsonDecode(called('POST', '/orders/1/pay').single.body), {
+      'usePoints': 3000,
+    });
+    expect(find.text('모의 결제가 완료됐어요'), findsOneWidget);
+    expect(find.text('상품 금액'), findsOneWidget);
+    expect(find.text('-3,000P'), findsOneWidget);
+    expect(find.text('6,900원'), findsOneWidget);
+    // 결제 뒤 잔액을 다시 받는다(홈 칩·포인트 내역)
+    expect(called('GET', '/points'), hasLength(2));
+  });
+
+  testWidgets('포인트: 보유·결제 금액을 넘게 적으면 최대로 맞추고, 수량을 줄이면 같이 줄인다', (tester) async {
+    pointBalance = 20000;
+    await pump(
+      tester,
+      const ShopCheckoutScreen(lines: [(product: _single, quantity: 2)]),
+    );
+    final field = find.byKey(const ValueKey('checkout-points'));
+
+    await tester.enterText(field, '50000'); // 보유 20,000P, 결제 19,800원
+    await tester.pumpAndSettle();
+    expect(pointsField(tester).controller!.text, '19800');
+    expect(find.text('결제하기 · 0원'), findsOneWidget);
+
+    await tester.enterText(field, '15000');
+    await tester.pumpAndSettle();
+    expect(find.text('결제하기 · 4,800원'), findsOneWidget);
+    await tester.tap(find.byTooltip('수량 줄이기'));
+    await tester.pumpAndSettle();
+    expect(pointsField(tester).controller!.text, '9900');
+    expect(find.text('결제하기 · 0원'), findsOneWidget);
+
+    await tester.enterText(field, '1'); // 최소 사용 금액 없음
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('결제하기 · 9,899원'));
+    await tester.pumpAndSettle();
+    expect(jsonDecode(called('POST', '/orders/1/pay').single.body), {
+      'usePoints': 1,
+    });
+    expect(find.text('9,899원'), findsOneWidget);
+  });
+
+  testWidgets('포인트를 불러오지 못하면 입력을 막고, 포인트 없이 결제할 수 있다', (tester) async {
+    pointsFail = true;
+    await pump(
+      tester,
+      const ShopCheckoutScreen(lines: [(product: _single, quantity: 1)]),
+    );
+    expect(find.text('포인트를 불러오지 못했어요'), findsOneWidget);
+    expect(pointsField(tester).enabled, isFalse);
+    expect(
+      tester
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '전액 사용'))
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.text('결제하기 · 9,900원'));
+    await tester.pumpAndSettle();
+    expect(jsonDecode(called('POST', '/orders/1/pay').single.body), {
+      'usePoints': 0,
+    });
+    expect(find.text('모의 결제가 완료됐어요'), findsOneWidget);
+    expect(find.text('상품 금액'), findsNothing); // 포인트를 안 썼으면 결제 금액만
+  });
+
+  testWidgets('주문 내역: 포인트를 쓴 주문은 최종 결제 금액과 사용 포인트를 보여 준다', (tester) async {
+    orders = [
+      {
+        'id': 1,
+        'orderName': '그릭요거트',
+        'amount': 12900,
+        'pointsUsed': 3000,
+        'payAmount': 9900,
+        'status': 'PAID',
+        'createdAt': '2026-12-05T01:00:00.000Z',
+        'paidAt': '2026-12-05T01:01:00.000Z',
+        'items': [
+          {'productName': '그릭요거트', 'price': 12900, 'quantity': 1},
+        ],
+      },
+    ];
+    await pump(tester, const OrderHistoryScreen());
+    expect(find.text('9,900원'), findsOneWidget);
+    expect(find.text('포인트 3,000P 사용'), findsOneWidget);
   });
 
   testWidgets('주문 내역: 결제 끝난 주문과 모의 결제 표시, 비었으면 안내', (tester) async {

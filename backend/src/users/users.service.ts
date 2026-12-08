@@ -5,6 +5,7 @@ import { Crew } from '../crews/entities/crew.entity';
 import { dissolveCrew, leaveCrew } from '../crews/crew-ops';
 import { CrewApplication } from '../crews/entities/crew-application.entity';
 import { CrewReward } from '../crews/entities/crew-reward.entity';
+import { PointUsage } from '../streak/entities/point-usage.entity';
 import { Meal } from '../meals/entities/meal.entity';
 import { Notification } from '../notifications/entities/notification.entity';
 import { PostComment } from '../posts/entities/post-comment.entity';
@@ -113,6 +114,7 @@ export class UsersService {
       await m.delete(PostComment, { userId: id });
       await m.delete(Notification, { userId: id });
       await m.delete(CrewReward, { userId: id });
+      await m.delete(PointUsage, { userId: id });
       // [보강·하우정] 1:1 문의 본문도 개인정보라 함께 지운다(예전엔 탈퇴 뒤에도 남음)
       await m.delete(Inquiry, { userId: id });
       await m.delete(CartItem, { userId: id });

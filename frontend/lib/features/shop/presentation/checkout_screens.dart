@@ -1,5 +1,9 @@
-import 'package:flutter/material.dart';
+import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../core/api/record_api.dart' show pointsNotifier, refreshPoints;
 import '../../../core/api/shop_api.dart';
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/shop_cart.dart';
@@ -34,6 +38,32 @@ Widget payButton(String label, VoidCallback? onPressed, {bool busy = false}) =>
           : Text(label, style: shopBold),
     );
 
+/// 상품 금액·포인트 사용 같은 금액 한 줄.
+Widget _amountRow(String label, String value) => Padding(
+  padding: const EdgeInsets.only(bottom: 4),
+  child: Row(
+    children: [
+      Expanded(
+        child: Text(label, style: const TextStyle(color: shopMuted)),
+      ),
+      Text(value, style: const TextStyle(color: shopMuted)),
+    ],
+  ),
+);
+
+/// 포인트를 썼으면 상품 금액과 포인트 사용 줄을 결제 금액 위에 보여 준다.
+List<Widget> _amountRows({
+  required int amount,
+  required int pointsUsed,
+  required int payAmount,
+}) => [
+  if (pointsUsed > 0) ...[
+    _amountRow('상품 금액', won(amount)),
+    _amountRow('포인트 사용', '-${comma(pointsUsed)}P'),
+  ],
+  _totalRow(payAmount),
+];
+
 Widget _totalRow(int amount) => Row(
   children: [
     const Expanded(child: Text('결제 금액', style: shopBold)),
@@ -46,7 +76,7 @@ Widget _totalRow(int amount) => Row(
 
 // ---------------- 결제 확인 ----------------
 
-/// 결제 확인: 상품·수량·금액과 모의 결제 안내, [결제하기].
+/// 결제 확인: 상품·수량·금액, 포인트 사용(1P = 1원)과 모의 결제 안내, [결제하기].
 /// 카드의 [앱에서 구매]는 그 상품 1개로(수량 바꿀 수 있음), 장바구니 [결제하기]는 장바구니 상품으로 연다.
 class ShopCheckoutScreen extends StatefulWidget {
   const ShopCheckoutScreen({
@@ -66,10 +96,61 @@ class _ShopCheckoutScreenState extends State<ShopCheckoutScreen> {
   bool _busy = false;
   ShopOrder? _created; // 주문은 만들었는데 결제가 실패했으면 같은 주문으로 다시 결제한다
 
+  // 포인트: 보유 포인트는 열 때 서버에서 다시 받는다. 못 받으면 포인트 없이 결제한다.
+  final _pointsField = TextEditingController();
+  int? _balance; // null: 불러오는 중이거나 실패
+  bool _pointsFailed = false;
+  int _usePoints = 0;
+
   int get _total => [
     for (var i = 0; i < widget.lines.length; i++)
       widget.lines[i].product.price * _quantities[i],
   ].fold(0, (a, b) => a + b);
+
+  /// 쓸 수 있는 최대 포인트: 보유 포인트와 결제할 상품 금액 중 작은 값.
+  int get _maxPoints => math.min(_balance ?? 0, _total);
+
+  int get _payAmount => _total - _usePoints;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPoints();
+  }
+
+  @override
+  void dispose() {
+    _pointsField.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadPoints() async {
+    try {
+      await refreshPoints();
+      if (mounted) setState(() => _balance = pointsNotifier.value?.balance);
+    } catch (_) {
+      if (mounted) setState(() => _pointsFailed = true);
+    }
+  }
+
+  /// 쓸 포인트를 0~최대로 맞추고, 입력칸 글자도 맞춘 값으로 바꾼다.
+  void _setPoints(int value) {
+    _usePoints = value.clamp(0, _maxPoints);
+    final text = _usePoints == 0 && _pointsField.text.isEmpty
+        ? ''
+        : '$_usePoints';
+    if (_pointsField.text != text) {
+      _pointsField.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
+  }
+
+  void _onPointsTyped(String text) => setState(
+    // 숫자가 너무 길어 int로 못 읽으면 최대로 맞춘다
+    () => _setPoints(text.isEmpty ? 0 : int.tryParse(text) ?? _maxPoints),
+  );
 
   Future<void> _pay() async {
     setState(() => _busy = true);
@@ -81,7 +162,8 @@ class _ShopCheckoutScreenState extends State<ShopCheckoutScreen> {
               (productId: widget.lines[i].product.id, quantity: _quantities[i]),
           ], fromCart: widget.fromCart);
       _created = order;
-      final paid = await payOrder(order.id);
+      final paid = await payOrder(order.id, usePoints: _usePoints);
+      refreshPoints().ignore(); // 홈 칩·포인트 내역의 잔액도 맞춘다
       if (widget.fromCart) {
         // 서버는 장바구니 결제가 끝나면 결제한 상품을 장바구니에서 지운다. 배지도 같이 맞춘다.
         final paidIds = {for (final l in widget.lines) l.product.id};
@@ -117,16 +199,70 @@ class _ShopCheckoutScreenState extends State<ShopCheckoutScreen> {
           _line(i),
           const SizedBox(height: 10),
         ],
+        _pointsPanel(),
+        const SizedBox(height: 12),
         shopPanel([
-          _totalRow(_total),
+          ..._amountRows(
+            amount: _total,
+            pointsUsed: _usePoints,
+            payAmount: _payAmount,
+          ),
           const Text('등록 시점 가격 기준이에요. 서버가 다시 계산해서 결제해요.', style: shopCaption),
         ]),
         const SizedBox(height: 12),
         const Text('실제 상품은 배송되지 않는 데모 주문이에요.', style: shopCaption),
       ],
     ),
-    bottom: payButton('결제하기 · ${won(_total)}', _pay, busy: _busy),
+    bottom: payButton('결제하기 · ${won(_payAmount)}', _pay, busy: _busy),
   );
+
+  Widget _pointsPanel() {
+    final ready = _balance != null && !_busy;
+    return shopPanel([
+      Row(
+        children: [
+          const Expanded(child: Text('포인트', style: shopBold)),
+          Text(
+            _pointsFailed
+                ? '포인트를 불러오지 못했어요'
+                : _balance == null
+                ? '불러오는 중…'
+                : '보유 ${comma(_balance!)}P',
+            style: shopCaption,
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          Expanded(
+            child: TextField(
+              key: const ValueKey('checkout-points'),
+              controller: _pointsField,
+              enabled: ready,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: _onPointsTyped,
+              decoration: const InputDecoration(
+                hintText: '0',
+                suffixText: 'P',
+                isDense: true,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: ready && _maxPoints > 0
+                ? () => setState(() => _setPoints(_maxPoints))
+                : null,
+            child: const Text('전액 사용'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      const Text('1P = 1원. 보유 포인트와 결제 금액까지 쓸 수 있어요.', style: shopCaption),
+    ]);
+  }
 
   Widget _line(int i) {
     final p = widget.lines[i].product;
@@ -149,7 +285,10 @@ class _ShopCheckoutScreenState extends State<ShopCheckoutScreen> {
               quantity: _quantities[i],
               onChanged: _busy || _created != null
                   ? null
-                  : (q) => setState(() => _quantities[i] = q),
+                  : (q) => setState(() {
+                      _quantities[i] = q;
+                      _setPoints(_usePoints); // 합계가 줄면 쓸 포인트도 줄인다
+                    }),
             ),
         ],
       ),
@@ -368,7 +507,11 @@ class OrderCompleteScreen extends StatelessWidget {
               ),
             ),
           const Divider(color: AppTheme.border),
-          _totalRow(order.amount),
+          ..._amountRows(
+            amount: order.amount,
+            pointsUsed: order.pointsUsed,
+            payAmount: order.payAmount,
+          ),
         ]),
         const SizedBox(height: 16),
         OutlinedButton(

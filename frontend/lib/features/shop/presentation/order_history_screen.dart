@@ -234,8 +234,13 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
         const Expanded(
           child: Text('결제 금액', style: TextStyle(color: shopMuted)),
         ),
-        Text(won(order.amount), style: shopBold),
+        Text(won(order.payAmount), style: shopBold),
       ],
     ),
+    if (order.pointsUsed > 0)
+      Align(
+        alignment: Alignment.centerRight,
+        child: Text('포인트 ${comma(order.pointsUsed)}P 사용', style: shopCaption),
+      ),
   ]);
 }
