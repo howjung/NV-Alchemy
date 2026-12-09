@@ -93,7 +93,7 @@ flutter test               # 226개 테스트
 
 ```bash
 cd backend
-npm run points:grant -- smoke.final@example.com 3000
+npm run points:grant -- <가입한 이메일> 3000
 ```
 
 - 가입한 이메일과 1~1,000,000 사이의 정수를 받습니다. `point_usage`에 `+포인트 / "시연용 적립"` 한 줄을 넣고 지금 잔액을 보여 줍니다.
@@ -176,7 +176,7 @@ npm run points:grant -- smoke.final@example.com 3000
 **출처와 라이선스**
 
 - **p01~p16 상품 사진** (`frontend/assets/images/products/photos/`): 각 판매처(SSG.COM, 쿠팡, 컬리) 대표 이미지,
-  수업 발표·시연용, 상용 목적 아님. 번호는 `backend/data/products.csv`의 상품 순서와 같습니다.
+  수업 발표·시연용, 상용 목적 아님, 발표 후 삭제 예정. 번호는 `backend/data/products.csv`의 상품 순서와 같습니다.
   앱의 쇼핑 탭 아래에도 "상품 이미지 출처: 각 판매처 (수업 발표용)"라고 표시합니다.
   300KB가 넘던 p07은 가로 600px로 줄였고, 원본은 `frontend/assets_src/`에 두며 커밋하지 않습니다(`.gitignore`).
 - **영양 정보** (`backend/data/products.csv`의 칼로리·탄수화물·단백질·지방·영양기준 칸): p16은 SSG 상품 페이지,
