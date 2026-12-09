@@ -69,7 +69,7 @@ flutter test
 바꾼 다음에는 네 가지 검사가 모두 통과하는지 확인하고 커밋합니다:
 `flutter analyze`(팀 원본의 info 1건 `home_sync_test.dart:1047`만 허용), `flutter test`, `npm run build`, `npm test`.
 
-## 진행 상황 (2026-12-09 기준, 작업 4 + 발표 전 점검 묶음 A·B + 영양 정보 + 주문·배송 알림 + 완성도 묶음 C·D까지)
+## 진행 상황 (2026-12-09 기준, 작업 4 + 발표 전 점검 묶음 A·B + 영양 정보 + 주문·배송 알림 + 완성도 묶음 C·D·E까지)
 
 **끝난 작업** (모두 로컬 커밋, push 안 함)
 
@@ -89,11 +89,11 @@ flutter test
 | `8356335` | 밀키트 p04~p09 추정 영양 정보(지니어트·FatSecret 일반값, 영양기준 "… 추정"). 상세는 추정 안내 문구, 추천은 추정값으로 영양 특징 표현 금지(`isEstimated`, `nutritionClaims`), 수치에는 "추정" 필수 |
 | `951515a` | 묶음 C 바로잡기: 추천 공유 상태 `core/state/shop_recs.dart`(쇼핑 탭·기록 AI 시트가 같은 결과, 동시 요청 1번, 식단 저장·삭제 후 `markStale` → 다음에 볼 때 1번 다시 계산, MainShell에서 `clear`). 기록 AI 시트는 서버 추천 상위 3개 → 상품 상세. 기록 탭 저장·수정·삭제 성공 알림, 삭제 확인 팝업, 오늘이 아닌 날의 빈 끼니 [+]·시트 빈 끼니 탭(`HomeMealSheet.canAddNew`)은 입력 전 안내, 미래 체중도 시트 전 안내. 목표 도달일 오늘 기준. 빈 화면: 피드 [첫 게시물 올리기], 크루 인증 글 [첫 인증하기], 크루 0개 [첫 크루 만들기](이때 [크루 생성] 숨김), 게시물 관리 [게시물 올리기] |
 | `773f733` | 묶음 D 다음 행동: `core/state/meal_gap.dart`(가장 부족한 영양소, 목표의 30% 이상 남을 때만, 칼로리 다 채우면 없음, 동률은 단백질→탄수화물→지방). `home/presentation/meal_next_step.dart`: 오늘 식단 저장 직후 알림 — 부족만 [추천 보기], 크루만 [크루에 인증하기], 둘 다 [다음 할 일] 시트. [추천 보기]는 쇼핑 탭 + 카테고리 전체 + AI 추천만 보기(`ShopTab.aiOnlyRequest`), 인증은 끼니가 골라진 `SocialComposeScreen(initialMeal)`. 홈·기록 탭 모두 `MainShell._mealDone`으로 |
+| `cf8547c` | 묶음 E 선호 식단: `GET /shop/recommendations`에 `diet=ready\|mealkit\|mixed`(선택, 없으면 mixed = 예전과 같음). 규칙은 선호 종류(완제품 = 식재료·간식, 밀키트 = 밀키트) +2점·종류별 한도 3, 합친 뒤 `orderByDiet`로 선호 종류를 앞으로(순서 보장), Gemini 프롬프트는 ready·mealkit일 때만 한 줄(`dietPrompt`). 앱 `core/state/food_style.dart`: 프로필 값 → diet, 기본 카테고리(밀키트 위주만 밀키트, 완제품·혼합은 전체 상품), 바꾸면 `foodStyleChanged()` → 추천 stale + 쇼핑 탭 카테고리·추천 바로 다시. [추천 보기]로 처음 열 때는 전체 + AI 추천만 보기가 우선. 선호는 기기에만 저장(DB 변경 없음) |
 
-테스트 개수: flutter 264개, npm 160개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다 (2026-12-08 시연용 3000P 적립, 잔액 3005P).
+테스트 개수: flutter 271개, npm 167개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다 (2026-12-08 시연용 3000P 적립, 잔액 3005P).
 
 **남은 작업** (각각 계획부터 보여 주고 승인받기)
 
-1. **완성도 묶음 E: 선호 식단 반영.** 완제품 → 식재료·간식, 밀키트 → 밀키트, 혼합 → 지금처럼. 추천 API·Gemini·쇼핑 기본 카테고리, 바꾸면 바로 다시 계산.
-2. **Render 배포.** 발표 전 점검에서 남긴 배포 항목을 함께: 웹 빌드에 `--dart-define=API_URL=...`, 백엔드 빌드·시작 명령과
+1. **Render 배포.** 발표 전 점검에서 남긴 배포 항목을 함께: 웹 빌드에 `--dart-define=API_URL=...`, 백엔드 빌드·시작 명령과
    `NODE_VERSION=22`·환경변수, 프론트 배포 방식(로컬 빌드 vs Render에서 Flutter 설치), 배포 DB에 seed·시연 포인트, 발표 전 서버 깨우기.
