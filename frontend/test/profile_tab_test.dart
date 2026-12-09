@@ -40,7 +40,8 @@ void _serveSubscriptions(List<String> statuses) {
   });
 }
 
-Future<void> _pump(WidgetTester tester) async {
+// [view]를 주면 그 화면으로 바로 연다(배송지·결제 수단은 메뉴에서 숨겨 이렇게만 연다).
+Future<void> _pump(WidgetTester tester, [ProfileView? view]) async {
   tester.view.physicalSize = const Size(402, 874);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -51,8 +52,11 @@ Future<void> _pump(WidgetTester tester) async {
     original?.call(details);
   };
   addTearDown(() => FlutterError.onError = original);
+  await tester.pumpWidget(const SizedBox()); // 앞에서 열어 둔 화면을 모두 닫고 새로 연다
   await tester.pumpWidget(
-    const MaterialApp(home: Scaffold(body: ProfileTab())),
+    MaterialApp(
+      home: Scaffold(body: ProfileTab(initialView: view)),
+    ),
   );
 }
 
@@ -132,8 +136,7 @@ void main() {
   testWidgets('address delete asks first, then shows the toast', (
     tester,
   ) async {
-    await _pump(tester);
-    await _open(tester, '배송지 관리');
+    await _pump(tester, ProfileView.address);
     await tester.tap(find.text('집'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('배송지 삭제'));
@@ -148,8 +151,7 @@ void main() {
   });
 
   testWidgets('card add and password change show their toasts', (tester) async {
-    await _pump(tester);
-    await _open(tester, '결제 수단');
+    await _pump(tester, ProfileView.payment);
     await tester.tap(find.text('추가'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), '국민카드');
@@ -159,7 +161,7 @@ void main() {
     expect(find.text('결제 수단이 추가되었어요'), findsOneWidget);
     expect(find.text('국민카드 ···· 4321'), findsOneWidget);
 
-    await tester.tap(find.text('프로필'));
+    await _pump(tester);
     await tester.pumpAndSettle();
     await _open(tester, '계정 관리');
     await tester.tap(find.text('비밀번호 변경'));
@@ -307,9 +309,8 @@ void main() {
       expect(find.byIcon(Icons.notifications_none), findsOneWidget);
       expect(find.text('허용 필요'), findsOneWidget);
 
-      await tester.tap(find.text('프로필'));
+      await _pump(tester, ProfileView.payment);
       await tester.pumpAndSettle();
-      await _open(tester, '결제 수단');
       expect(find.textContaining('결제 대행사(PG)'), findsOneWidget);
       expect(find.text('기본'), findsOneWidget);
     },
@@ -327,9 +328,8 @@ void main() {
 
     await tester.tap(find.text('계정 관리'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('프로필'));
+    await _pump(tester, ProfileView.address);
     await tester.pumpAndSettle();
-    await _open(tester, '배송지 관리');
     await tester.tap(find.text('집'));
     await tester.pumpAndSettle();
     expect(find.text('기본 배송지로 설정'), findsOneWidget);

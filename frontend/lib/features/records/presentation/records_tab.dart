@@ -980,6 +980,8 @@ class _MealDetailsSheet extends StatefulWidget {
 }
 
 class _MealDetailsSheetState extends State<_MealDetailsSheet> {
+  // 음식 이름도 고칠 수 있다(비우면 저장할 수 없다)
+  late final _name = TextEditingController(text: widget.meal.values[0]);
   late final _fields = [
     for (final value in widget.meal.values.skip(1))
       TextEditingController(text: value),
@@ -987,6 +989,7 @@ class _MealDetailsSheetState extends State<_MealDetailsSheet> {
 
   @override
   void dispose() {
+    _name.dispose();
     for (final field in _fields) {
       field.dispose();
     }
@@ -1018,8 +1021,13 @@ class _MealDetailsSheetState extends State<_MealDetailsSheet> {
         style: const TextStyle(color: AppTheme.muted),
       ),
       const SizedBox(height: 20),
-      Text(
-        widget.meal.values[0],
+      TextField(
+        controller: _name,
+        onChanged: (_) => setState(() {}),
+        decoration: const InputDecoration(
+          labelText: '음식 이름',
+          hintText: '예) 닭가슴살 샐러드',
+        ),
         style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
       ),
       const SizedBox(height: 16),
@@ -1059,17 +1067,19 @@ class _MealDetailsSheetState extends State<_MealDetailsSheet> {
       const SizedBox(height: 20),
       PrimaryButton(
         label: '저장',
-        onPressed: () => Navigator.pop(context, (
-          deleted: false,
-          meal: (
-            type: widget.meal.type,
-            values: [
-              widget.meal.values[0],
-              for (final field in _fields)
-                (int.tryParse(field.text) ?? 0).toString(),
-            ],
-          ),
-        )),
+        onPressed: _name.text.trim().isEmpty
+            ? null
+            : () => Navigator.pop(context, (
+                deleted: false,
+                meal: (
+                  type: widget.meal.type,
+                  values: [
+                    _name.text.trim(),
+                    for (final field in _fields)
+                      (int.tryParse(field.text) ?? 0).toString(),
+                  ],
+                ),
+              )),
       ),
       const SizedBox(height: 10),
       SizedBox(

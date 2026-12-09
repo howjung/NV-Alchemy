@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart' show refreshPoints;
 import '../../../core/state/body_metrics.dart';
+import '../../../core/state/crew_refresh.dart';
 import '../../../core/state/meal_gap.dart';
 import '../../../core/state/my_posts.dart';
 import '../../../core/theme/app_theme.dart';
@@ -175,6 +176,7 @@ Future<void> certifyMeal(BuildContext context, String mealType) async {
     return;
   }
   if (context.mounted) showAppToast(context, '게시물을 올렸어요.');
-  loadCrewPosts().catchError((_) {}); // 크루 화면의 인증 글
+  // 소셜 탭이 내 크루(연속 인증 수·이번 주 리워드·인증 글)를 다시 받는다
+  requestCrewRefresh();
   refreshPoints().catchError((_) {}); // 크루 리워드가 잔액에 들어간다
 }

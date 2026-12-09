@@ -24,7 +24,7 @@ class PrimaryButton extends StatelessWidget {
   });
 
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed; // null이면 비활성(예: 식단 상세에서 음식 이름을 비웠을 때)
 
   @override
   Widget build(BuildContext context) => SizedBox(

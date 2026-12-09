@@ -7,6 +7,7 @@ import '../../../core/api/crew_api.dart';
 import '../../../core/api/record_api.dart' show refreshPoints, todayKst;
 import '../../../core/navigation/app_routes.dart';
 import '../../../core/state/avatars.dart';
+import '../../../core/state/crew_refresh.dart';
 import '../../../core/state/moderation.dart';
 import '../../../core/state/my_posts.dart';
 import '../../../core/state/user_data.dart';
@@ -82,6 +83,7 @@ class _SocialTabState extends State<SocialTab> {
     crewPosts.addListener(_onPosts);
     hiddenPosts.addListener(_onPosts);
     blockedUsers.addListener(_onPosts);
+    crewRefresh.addListener(_onCrewRefresh);
     if (signedIn) {
       _loadCrew();
       _loadExplore();
@@ -90,6 +92,11 @@ class _SocialTabState extends State<SocialTab> {
 
   void _onPosts() => setState(() {});
 
+  // 소셜 탭 밖에서 크루 인증 글을 올리면 연속 인증 수·리워드를 바로 다시 받는다
+  void _onCrewRefresh() {
+    if (signedIn) _loadCrew();
+  }
+
   @override
   void dispose() {
     myPosts.removeListener(_onPosts);
@@ -97,6 +104,7 @@ class _SocialTabState extends State<SocialTab> {
     crewPosts.removeListener(_onPosts);
     hiddenPosts.removeListener(_onPosts);
     blockedUsers.removeListener(_onPosts);
+    crewRefresh.removeListener(_onCrewRefresh);
     super.dispose();
   }
 

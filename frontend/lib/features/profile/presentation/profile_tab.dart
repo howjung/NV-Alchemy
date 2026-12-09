@@ -254,18 +254,8 @@ class _ProfileTabState extends State<ProfileTab> {
                 () => Navigator.pushNamed(context, AppRoutes.orderHistory),
                 icon: Icons.receipt_long_outlined,
               ),
-              _row(
-                '배송지 관리',
-                () => _open(ProfileView.address),
-                icon: Icons.location_on_outlined,
-                value: '${_addresses.length}곳',
-              ),
-              _row(
-                '결제 수단',
-                () => _open(ProfileView.payment),
-                icon: Icons.credit_card,
-                value: '${_cards.length}개',
-              ),
+              // 배송지 관리·결제 수단은 모의 결제에서 쓰이지 않아 메뉴에서 숨겼다.
+              // 화면(ProfileView.address·payment)과 경로(AppRoutes.address·payment)는 남겨 두었다.
             ]),
             _group('설정', [
               _row(
