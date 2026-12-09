@@ -90,7 +90,7 @@ flutter test
 | `773f733` | 묶음 D 다음 행동: `core/state/meal_gap.dart`(가장 부족한 영양소, 목표의 30% 이상 남을 때만, 칼로리 다 채우면 없음, 동률은 단백질→탄수화물→지방). `home/presentation/meal_next_step.dart`: 오늘 식단 저장 직후 알림 — 부족만 [추천 보기], 크루만 [크루에 인증하기], 둘 다 [다음 할 일] 시트. [추천 보기]는 쇼핑 탭 + 카테고리 전체 + AI 추천만 보기(`ShopTab.aiOnlyRequest`), 인증은 끼니가 골라진 `SocialComposeScreen(initialMeal)`. 홈·기록 탭 모두 `MainShell._mealDone`으로 |
 | `cf8547c` | 묶음 E 선호 식단: `GET /shop/recommendations`에 `diet=ready\|mealkit\|mixed`(선택, 없으면 mixed = 예전과 같음). 규칙은 선호 종류(완제품 = 식재료·간식, 밀키트 = 밀키트) +2점·종류별 한도 3, 합친 뒤 `orderByDiet`로 선호 종류를 앞으로(순서 보장), Gemini 프롬프트는 ready·mealkit일 때만 한 줄(`dietPrompt`). 앱 `core/state/food_style.dart`: 프로필 값 → diet, 기본 카테고리(밀키트 위주만 밀키트, 완제품·혼합은 전체 상품), 바꾸면 `foodStyleChanged()` → 추천 stale + 쇼핑 탭 카테고리·추천 바로 다시. [추천 보기]로 처음 열 때는 전체 + AI 추천만 보기가 우선. 선호는 기기에만 저장(DB 변경 없음) |
 | `718c0de` | 정리: 앱에서 쓰지 않는 코드·경로·이미지 삭제(아래 "정리한 목록") |
-| (다음 커밋) | 정리 뒤 수정: 프로필 "배송지 관리"·"결제 수단" 메뉴 숨김(화면·`address`·`payment` 경로는 남김). 기록 탭 식단 상세에서 음식 이름 고치기(비우면 [저장] 비활성, `PrimaryButton.onPressed`를 nullable로). `core/state/crew_refresh.dart`(`requestCrewRefresh`): 소셜 탭 밖(`certifyMeal`)에서 크루 인증하면 소셜 탭이 `_loadCrew()`로 연속 인증 수·리워드·인증 글을 바로 다시 받음. `test/cleanup_fix_test.dart` |
+| `83e2cf6` | 정리 뒤 수정: 프로필 "배송지 관리"·"결제 수단" 메뉴 숨김(화면·`address`·`payment` 경로는 남김). 기록 탭 식단 상세에서 음식 이름 고치기(비우면 [저장] 비활성, `PrimaryButton.onPressed`를 nullable로). `core/state/crew_refresh.dart`(`requestCrewRefresh`): 소셜 탭 밖(`certifyMeal`)에서 크루 인증하면 소셜 탭이 `_loadCrew()`로 연속 인증 수·리워드·인증 글을 바로 다시 받음. `test/cleanup_fix_test.dart` |
 
 테스트 개수: flutter 265개(정리하며 예전 쇼핑 테스트 10개 지우고 수정 테스트 4개 추가), npm 167개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다 (2026-12-08 시연용 3000P 적립, 잔액 3005P).
 
