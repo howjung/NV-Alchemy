@@ -42,10 +42,17 @@ String _won(int value) => '${_comma(value)}원';
 /// 쇼핑 탭: 서버에 등록된 상품 목록 + AI가 오늘 식단에 맞춰 고른 추천.
 /// [active]가 처음 true가 될 때(탭을 처음 열 때) 불러온다.
 /// [todayMeals]는 홈 화면과 같은 오늘 식단이라, AI 패널의 남은 양이 홈과 같은 숫자가 된다.
+/// [aiOnlyRequest]가 늘면 카테고리를 전체로 풀고 "AI 추천 상품만 보기"를 켠다(식단 저장 뒤 [추천 보기]).
 class ShopTab extends StatefulWidget {
-  const ShopTab({this.active = true, this.todayMeals = const {}, super.key});
+  const ShopTab({
+    this.active = true,
+    this.todayMeals = const {},
+    this.aiOnlyRequest = 0,
+    super.key,
+  });
   final bool active;
   final Map<String, HomeMeal> todayMeals;
+  final int aiOnlyRequest;
 
   @override
   State<ShopTab> createState() => _ShopTabState();
@@ -90,6 +97,10 @@ class _ShopTabState extends State<ShopTab> {
   @override
   void didUpdateWidget(covariant ShopTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.aiOnlyRequest != oldWidget.aiOnlyRequest) {
+      _category = _allCategory;
+      _aiOnly = true;
+    }
     if (widget.active && !_started) {
       _start();
     } else if (widget.active && !oldWidget.active && signedIn) {

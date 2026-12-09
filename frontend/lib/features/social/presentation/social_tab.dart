@@ -1339,6 +1339,7 @@ class SocialComposeScreen extends StatefulWidget {
   const SocialComposeScreen({
     this.inCrew = false,
     this.forCrew = false,
+    this.initialMeal,
     super.key,
   });
 
@@ -1348,13 +1349,18 @@ class SocialComposeScreen extends StatefulWidget {
   /// 크루 식단 인증으로 올리는지(전체 피드에서 올리면 false).
   final bool forCrew;
 
+  /// 처음 골라 둘 끼니(식단 저장 직후 [크루에 인증하기]). 없으면 점심.
+  final String? initialMeal;
+
   @override
   State<SocialComposeScreen> createState() => _SocialComposeScreenState();
 }
 
 class _SocialComposeScreenState extends State<SocialComposeScreen> {
   String _visibility = '공개';
-  String _meal = meals[1];
+  late String _meal = meals.contains(widget.initialMeal)
+      ? widget.initialMeal!
+      : meals[1];
   String _caption = '';
   Uint8List? _photo;
   final _text = TextEditingController();

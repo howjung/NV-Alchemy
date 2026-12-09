@@ -27,6 +27,7 @@ import 'home_record_sheets.dart';
 import 'home_meal_sheet.dart';
 import 'ai_chat_screen.dart';
 import 'home_hero_state.dart';
+import 'meal_next_step.dart';
 
 class HomeDashboardScreen extends StatelessWidget {
   const HomeDashboardScreen({super.key});
@@ -358,6 +359,23 @@ class _MainShellState extends State<MainShell> {
         ),
   ];
 
+  // 늘리면 쇼핑 탭이 "AI 추천 상품만 보기"를 켠다(식단 저장 뒤 [추천 보기])
+  var _aiOnlyRequest = 0;
+
+  /// 식단 저장 뒤 다음 행동(부족한 영양 → 추천, 크루 → 인증)을 알린다. 오늘 식단 기준.
+  void _mealDone(BuildContext context, String mealType, String done) =>
+      showMealNextStep(
+        context,
+        todayMeals: _mealsByDate[_today] ?? const {},
+        mealType: mealType,
+        done: done,
+        inCrew: _online && inCrew.value,
+        onOpenRecs: () => setState(() {
+          _aiOnlyRequest++;
+          _index = 3;
+        }),
+      );
+
   @override
   Widget build(BuildContext context) => AppScreenFrame(
     figmaName: 'Antifreeze 메인',
@@ -390,9 +408,11 @@ class _MainShellState extends State<MainShell> {
                 week: _online ? weekRecord(_today, _mealsByDate) : null,
                 weightTrend: _online ? recentWeights(_weights) : null,
                 onMealSaved: (meal) => _saveMeal(_today, meal),
+                onMealDone: _mealDone,
               ),
               RecordsTab(
                 onOpenShop: () => setState(() => _index = 3),
+                onMealDone: _mealDone,
                 today: _today,
                 height: _online ? _metrics.height : 172,
                 defaultWeight: _online ? _metrics.weight : 68.2,
@@ -407,6 +427,7 @@ class _MainShellState extends State<MainShell> {
               // AI 패널의 남은 양이 홈 화면과 같은 숫자가 되도록 같은 오늘 식단을 넘긴다
               ShopTab(
                 active: _index == 3,
+                aiOnlyRequest: _aiOnlyRequest,
                 todayMeals: _online
                     ? (_mealsByDate[_today] ?? const {})
                     : const {},
@@ -483,9 +504,11 @@ class _HomeTab extends StatefulWidget {
     required this.week,
     required this.weightTrend,
     required this.onMealSaved,
+    required this.onMealDone,
   });
 
   final WeekRecord? week;
+  final MealDone onMealDone;
   final List<double>? weightTrend;
   final bool online;
   final DateTime date;
@@ -510,10 +533,17 @@ class _HomeTabState extends State<_HomeTab> {
   Map<String, HomeMeal> get _meals => widget.meals;
 
   /// 저장 결과를 알린다. 서버 저장은 오래 걸릴 수 있어 먼저 안내한다.
-  Future<void> _save(Future<String?> Function() save, [String? done]) async {
+  Future<void> _save(
+    Future<String?> Function() save, [
+    String? done,
+    String? mealType, // 식단이면 저장 뒤 다음 행동(부족한 영양·크루 인증)을 알린다
+  ]) async {
     if (widget.online) showAppToast(context, '저장하는 중이에요');
     final error = await save();
     if (!mounted) return;
+    if (error == null && mealType != null) {
+      return widget.onMealDone(context, mealType, done!);
+    }
     final message = error ?? done ?? (widget.online ? '저장했어요' : null);
     if (message != null) showAppToast(context, message);
   }
@@ -524,7 +554,11 @@ class _HomeTabState extends State<_HomeTab> {
       HomeMealSheet(initialType: type, meals: _meals, date: widget.date),
     );
     if (!mounted || meal == null) return;
-    await _save(() => widget.onMealSaved(meal), '${meal.type} 식단을 기록했어요');
+    await _save(
+      () => widget.onMealSaved(meal),
+      '${meal.type} 식단을 기록했어요',
+      meal.type,
+    );
   }
 
   Future<void> _recordWeight() async {

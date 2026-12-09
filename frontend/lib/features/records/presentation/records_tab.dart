@@ -12,6 +12,7 @@ import '../../../core/widgets/app_overlays.dart';
 import '../../../core/widgets/app_screen_frame.dart';
 import '../../home/presentation/home_meal_sheet.dart';
 import '../../home/presentation/home_record_sheets.dart';
+import '../../home/presentation/meal_next_step.dart' show MealDone;
 import '../../shop/presentation/product_detail_screen.dart';
 import '../../shop/presentation/shop_ui.dart';
 
@@ -26,10 +27,14 @@ class RecordsTab extends StatefulWidget {
     required this.onMealDeleted,
     required this.weights,
     required this.onWeightSaved,
+    this.onMealDone,
     super.key,
   });
 
   final VoidCallback onOpenShop;
+
+  /// 오늘 식단 저장에 성공하면 완료 알림 대신 부른다(부족한 영양·크루 인증 안내).
+  final MealDone? onMealDone;
   final DateTime today;
   final double height; // cm, BMI 계산용
   final double defaultWeight; // 기록이 없는 날의 시트 초깃값
@@ -59,10 +64,19 @@ class _RecordsTabState extends State<RecordsTab> {
   }
 
   /// 저장 결과를 알린다(홈과 같은 방식). 서버 저장은 오래 걸릴 수 있어 먼저 안내한다.
-  Future<void> _save(Future<String?> Function() request, String done) async {
+  /// [mealType]을 주면(오늘 식단) 성공했을 때 다음 행동을 알린다.
+  Future<void> _save(
+    Future<String?> Function() request,
+    String done, {
+    String? mealType,
+  }) async {
     if (signedIn) showAppToast(context, '저장하는 중이에요');
     final error = await request();
-    if (mounted) showAppToast(context, error ?? done);
+    if (!mounted) return;
+    if (error == null && mealType != null && widget.onMealDone != null) {
+      return widget.onMealDone!(context, mealType, done);
+    }
+    showAppToast(context, error ?? done);
   }
 
   /// 서버는 새 식단을 오늘 날짜에만 받는다. 입력하기 전에 알려 준다.
@@ -107,6 +121,7 @@ class _RecordsTabState extends State<RecordsTab> {
     await _save(
       () => widget.onMealSaved(date, meal),
       '${meal.type} 식단을 $verb했어요',
+      mealType: date == widget.today ? meal.type : null,
     );
   }
 
@@ -862,6 +877,7 @@ class _RecordsTabState extends State<RecordsTab> {
       await _save(
         () => widget.onMealSaved(date, result.meal),
         '${meal.type} 식단을 수정했어요',
+        mealType: date == widget.today ? meal.type : null,
       );
     }
   }
