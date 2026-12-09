@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart' show todayKst;
 import '../../../core/api/shop_api.dart';
+import '../../../core/state/food_style.dart';
 import '../../../core/state/shop_cart.dart';
 import '../../../core/state/shop_recs.dart';
 import '../../../core/state/body_metrics.dart';
@@ -81,13 +82,22 @@ class _ShopTabState extends State<ShopTab> {
   void initState() {
     super.initState();
     shopRecs.addListener(_onRecs);
+    foodStyleVersion.addListener(_onFoodStyle);
     if (widget.active) _start();
   }
 
   @override
   void dispose() {
     shopRecs.removeListener(_onRecs);
+    foodStyleVersion.removeListener(_onFoodStyle);
     super.dispose();
+  }
+
+  // 선호 식단이 바뀌면 기본 카테고리를 다시 맞추고, 보고 있으면 추천도 바로 다시 받는다
+  void _onFoodStyle() {
+    if (!mounted) return;
+    setState(() => _category = shopDefaultCategory() ?? _allCategory);
+    if (widget.active && _started && signedIn) shopRecs.ensure();
   }
 
   void _onRecs() {
@@ -97,19 +107,21 @@ class _ShopTabState extends State<ShopTab> {
   @override
   void didUpdateWidget(covariant ShopTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.aiOnlyRequest != oldWidget.aiOnlyRequest) {
-      _category = _allCategory;
-      _aiOnly = true;
-    }
     if (widget.active && !_started) {
       _start();
     } else if (widget.active && !oldWidget.active && signedIn) {
       shopRecs.ensure(); // 식단이 바뀌었으면 다시 계산한다
     }
+    // [추천 보기]는 기본 카테고리(_start)보다 나중에 맞춰 추천이 모두 보이게 한다
+    if (widget.aiOnlyRequest != oldWidget.aiOnlyRequest) {
+      _category = _allCategory;
+      _aiOnly = true;
+    }
   }
 
   void _start() {
     _started = true;
+    _category = shopDefaultCategory() ?? _allCategory; // 선호 식단(밀키트 위주면 밀키트)
     if (!signedIn) return;
     _loadProducts();
     shopRecs.ensure();

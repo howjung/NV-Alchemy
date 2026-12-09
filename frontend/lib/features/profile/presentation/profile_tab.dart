@@ -10,6 +10,7 @@ import '../../../core/state/input_rules.dart';
 import '../../../core/state/moderation.dart';
 import '../../../core/state/my_posts.dart';
 import '../../../core/state/body_metrics.dart';
+import '../../../core/state/food_style.dart';
 import '../../../core/state/user_data.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../social/presentation/post_detail_screen.dart';
@@ -639,14 +640,16 @@ class _ProfileTabState extends State<ProfileTab> {
               ),
               trailing: _food == _foodStyles[index] ? _checkMark : null,
               onTap: () {
+                final changed = _food != _foodStyles[index];
                 setState(() => _food = _foodStyles[index]);
                 refresh(() {});
                 saveUserData();
+                if (changed) foodStyleChanged(); // 쇼핑 추천·기본 카테고리 다시 맞추기
               },
             ),
         ]),
         const SizedBox(height: 14),
-        const Text('홈의 AI 추천과 쇼핑의 기본 카테고리가 이 설정에 맞춰 바뀌어요.', style: _small),
+        const Text('쇼핑 AI 추천과 기본 카테고리가 이 설정에 맞춰 바뀌어요.', style: _small),
       ]),
       ProfileView.account => _page(context, '계정 관리', [
         _menu([

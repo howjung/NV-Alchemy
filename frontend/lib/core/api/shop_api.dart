@@ -1,4 +1,5 @@
 import '../state/body_metrics.dart';
+import '../state/food_style.dart';
 import '../state/shop_cart.dart';
 import 'auth_api.dart';
 
@@ -58,7 +59,9 @@ Future<List<Recommendation>> fetchRecommendations({
   final rows = await send(
     'GET',
     '/shop/recommendations?refresh=$refresh&calories=$calorieGoal'
-        '&carbs=${macros.carbs}&protein=${macros.protein}&fat=${macros.fat}',
+        '&carbs=${macros.carbs}&protein=${macros.protein}&fat=${macros.fat}'
+        // 선호 식단(프로필 AI 추천 설정)을 추천 순서에 반영한다
+        '&diet=${dietParam()}',
   );
   return [
     for (final row in rows as List)

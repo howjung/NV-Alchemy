@@ -13,10 +13,13 @@ import {
   candidatesFor,
   cleanAiPicks,
   describeCandidate,
+  Diet,
+  dietPrompt,
   Goal,
   MAX_PICKS,
   mergePicks,
   MIN_PICKS,
+  orderByDiet,
   pickByRule,
   RECENT_ROUNDS,
   ruleReason,
@@ -63,11 +66,13 @@ export class ShopService {
     );
 
     const candidates = candidatesFor(active, query.refresh ? this.history.get(userId) : undefined);
-    const rule = pickByRule(candidates, eaten, goal);
-    const ai = await this.askGemini(candidates, rows, eaten, goal);
-    const picks = mergePicks(ai ?? [], rule);
+    const diet = query.diet ?? 'mixed';
+    const rule = pickByRule(candidates, eaten, goal, undefined, diet);
+    const ai = await this.askGemini(candidates, rows, eaten, goal, diet);
+    const typeOf = new Map(candidates.map((c) => [c.id, c.type]));
+    const picks = orderByDiet(mergePicks(ai ?? [], rule), (id) => typeOf.get(id), diet);
     this.logger.log(
-      `추천 ${picks.length}개 (user ${userId}, ${ai?.length ? `gemini ${Math.min(ai.length, MAX_PICKS)}개` : '규칙'}${query.refresh ? ', refresh' : ''})`,
+      `추천 ${picks.length}개 (user ${userId}, ${ai?.length ? `gemini ${Math.min(ai.length, MAX_PICKS)}개` : '규칙'}${query.refresh ? ', refresh' : ''}${diet !== 'mixed' ? `, ${diet}` : ''})`,
     );
     const recent = [...(this.history.get(userId) ?? []), picks.map((p) => p.id)];
     this.history.set(userId, recent.slice(-RECENT_ROUNDS));
@@ -77,7 +82,7 @@ export class ShopService {
   }
 
   /** Gemini에게 후보 중에서 고르게 한다. 받는 것은 productId와 reason뿐. 실패하면 null. */
-  private async askGemini(candidates: Candidate[], rows: Meal[], eaten: Nutrients, goal: Goal) {
+  private async askGemini(candidates: Candidate[], rows: Meal[], eaten: Nutrients, goal: Goal, diet: Diet = 'mixed') {
     const key = this.config.get<string>('GEMINI_API_KEY');
     if (!key) return null;
     const macro = (label: string, k: 'carbs' | 'protein' | 'fat') =>
@@ -93,6 +98,7 @@ export class ShopService {
       '상품 목록 (id | 이름 | 종류 | 영양):',
       ...candidates.map(describeCandidate),
       `오늘 남은 목표를 채우기 좋은 상품을 ${MIN_PICKS}~${MAX_PICKS}개 골라 productId와 reason을 답해.`,
+      ...[dietPrompt(diet)].filter((line): line is string => line != null), // mixed면 줄이 없다
       // [보강·하우정] 앱 말투(해요체)에 맞춘다(예전엔 "적합합니다"처럼 합니다체가 나옴)
       'productId는 위 목록의 id만 써. reason은 한국어 한 문장, 40자 이내, "~예요/~해요"로 끝내.',
       '가격, 할인, 별점, 판매처, 주소(URL)는 말하지 마. 목록에 없는 영양 수치는 지어내지 마.',

@@ -18,6 +18,33 @@ export type Goal = { calories: number; carbs?: number; protein?: number; fat?: n
 
 export type Pick = { id: number; reason: string };
 
+/** 선호 식단(앱 프로필 "AI 추천 설정"). mixed는 지금처럼 고른다. */
+export type Diet = 'ready' | 'mealkit' | 'mixed';
+export const DIETS: Diet[] = ['ready', 'mealkit', 'mixed'];
+
+/** 선호 식단이 앞에 두는 상품 종류. 완제품 = 바로 먹는 식재료·간식. */
+const DIET_TYPES: Record<Diet, string[]> = {
+  ready: ['식재료', '간식'],
+  mealkit: ['밀키트'],
+  mixed: [],
+};
+
+/** 이 종류를 선호 식단이 앞에 두는지. */
+export function prefers(diet: Diet, type: string): boolean {
+  return DIET_TYPES[diet].includes(type);
+}
+
+/** Gemini 프롬프트에 넣는 선호 한 줄. mixed면 null(프롬프트를 바꾸지 않는다). */
+export function dietPrompt(diet: Diet): string | null {
+  const types = DIET_TYPES[diet];
+  if (!types.length) return null;
+  const label = diet === 'ready' ? '완제품(바로 먹는 식재료·간식)' : '밀키트';
+  return `사용자는 ${label}을 선호해. 오늘 목표에 맞는 상품 중에서 종류가 ${types.join('·')}인 상품을 먼저 골라.`;
+}
+
+// 선호 종류 상품의 규칙 점수 가산(단백질 판단과 같은 크기라 영양 판단을 뒤집지 않는다)
+const DIET_BONUS = 2;
+
 export const MIN_PICKS = 4;
 export const MAX_PICKS = 6;
 const RULE_PICKS = 5;
@@ -142,16 +169,25 @@ export function ruleReason(c: Candidate, eaten: Nutrients, goal: Goal): string {
 }
 
 /** 규칙으로 고른다. */
-export function pickByRule(candidates: Candidate[], eaten: Nutrients, goal: Goal, count = RULE_PICKS): Pick[] {
-  const scored = candidates.map((c) => ({ id: c.id, type: c.type, ...judge(c, eaten, goal) }));
+export function pickByRule(
+  candidates: Candidate[],
+  eaten: Nutrients,
+  goal: Goal,
+  count = RULE_PICKS,
+  diet: Diet = 'mixed',
+): Pick[] {
+  const scored = candidates.map((c) => {
+    const { score, reason } = judge(c, eaten, goal);
+    return { id: c.id, type: c.type, reason, score: score + (prefers(diet, c.type) ? DIET_BONUS : 0) };
+  });
   scored.sort((a, b) => b.score - a.score || a.id - b.id);
 
-  // 한 종류만 몰리지 않게 처음에는 종류마다 2개까지, 모자라면 나머지에서 채운다
+  // 한 종류만 몰리지 않게 처음에는 종류마다 2개까지(선호 종류는 3개까지), 모자라면 나머지에서 채운다
   const picked: typeof scored = [];
   const perType = new Map<string, number>();
   for (const s of scored) {
     if (picked.length >= count) break;
-    if ((perType.get(s.type) ?? 0) >= 2) continue;
+    if ((perType.get(s.type) ?? 0) >= (prefers(diet, s.type) ? 3 : 2)) continue;
     picked.push(s);
     perType.set(s.type, (perType.get(s.type) ?? 0) + 1);
   }
@@ -202,6 +238,15 @@ export function mergePicks(ai: Pick[], rule: Pick[]): Pick[] {
     if (!result.some((p) => p.id === r.id)) result.push(r);
   }
   return result;
+}
+
+/**
+ * 선호 종류의 상품을 앞으로 옮긴다. 같은 무리 안에서는 원래 순서(AI → 규칙)를 지킨다.
+ * Gemini가 선호를 따르지 않아도 순서에는 반드시 반영된다. mixed면 그대로.
+ */
+export function orderByDiet(picks: Pick[], typeOf: (id: number) => string | undefined, diet: Diet): Pick[] {
+  const first = picks.filter((p) => prefers(diet, typeOf(p.id) ?? ''));
+  return [...first, ...picks.filter((p) => !first.includes(p))];
 }
 
 /** refresh 때 빼는 최근 추천 횟수 */

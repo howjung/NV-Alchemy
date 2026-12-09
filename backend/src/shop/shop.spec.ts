@@ -8,9 +8,12 @@ import {
   candidatesFor,
   cleanAiPicks,
   describeCandidate,
+  dietPrompt,
   mergePicks,
   nutritionClaims,
+  orderByDiet,
   pickByRule,
+  prefers,
   ruleReason,
 } from './recommend';
 
@@ -326,6 +329,73 @@ describe('쇼핑 추천', () => {
     expect(ruleReason({ ...yogurt, nutritionBasis: null }, zero, { calories: 2000 })).toBe(
       '85kcal라 오늘 남은 2,000kcal 안에 들어와요',
     );
+  });
+});
+
+describe('선호 식단 (완제품·밀키트·혼합)', () => {
+  const c = (id: number, name: string, type: string): Candidate => ({
+    id, name, type, calories: null, carbs: null, protein: null, fat: null,
+  });
+  const list = [
+    c(1, '저염 닭가슴살 100g', '식재료'),
+    c(2, '차돌 숙주볶음 밀키트', '밀키트'),
+    c(3, '찹스테이크 밀키트', '밀키트'),
+    c(4, '그릭요거트 플레인', '간식'),
+    c(5, '곱창 볶음 밀키트', '밀키트'),
+    c(6, '어묵탕 밀키트', '밀키트'),
+    c(7, '현미 누룽지', '간식'),
+  ];
+  const typeOf = (id: number) => list.find((p) => p.id === id)?.type;
+  const zero = { calories: 0, carbs: 0, protein: 0, fat: 0 };
+  const goal = { calories: 2000, protein: 60 };
+
+  it('완제품은 식재료·간식, 밀키트는 밀키트를 앞에 둔다', () => {
+    expect(['식재료', '간식', '밀키트'].map((t) => prefers('ready', t))).toEqual([true, true, false]);
+    expect(['식재료', '간식', '밀키트'].map((t) => prefers('mealkit', t))).toEqual([false, false, true]);
+    expect(prefers('mixed', '밀키트')).toBe(false);
+  });
+
+  it('혼합(mixed)이면 규칙 추천이 예전과 같다', () => {
+    expect(pickByRule(list, zero, goal, undefined, 'mixed')).toEqual(pickByRule(list, zero, goal));
+  });
+
+  it('밀키트 위주면 규칙 추천에 밀키트가 3개까지 들어간다', () => {
+    const types = (picks: { id: number }[]) => picks.map((p) => typeOf(p.id));
+    expect(types(pickByRule(list, zero, goal)).filter((t) => t === '밀키트')).toHaveLength(2);
+    const mealkit = pickByRule(list, zero, goal, undefined, 'mealkit');
+    expect(types(mealkit).filter((t) => t === '밀키트')).toHaveLength(3);
+  });
+
+  it('완제품 위주면 간식이 밀키트보다 앞으로 오고, 최종 순서는 orderByDiet가 보장한다', () => {
+    const noProtein = { calories: 2000 };
+    // 혼합: 칼로리가 많이 남아 밀키트 2개가 간식보다 앞에 온다
+    expect(pickByRule(list, zero, noProtein).map((p) => p.id)).toEqual([1, 2, 3, 4, 7]);
+    // 완제품: 가산점으로 간식(4)이 밀키트보다 앞으로 온다
+    const picks = pickByRule(list, zero, noProtein, undefined, 'ready');
+    expect(picks.map((p) => p.id)).toEqual([1, 4, 2, 3, 7]);
+    // 서버는 합친 뒤 orderByDiet로 선호 종류를 반드시 앞에 둔다
+    expect(orderByDiet(picks, typeOf, 'ready').map((p) => p.id)).toEqual([1, 4, 7, 2, 3]);
+  });
+
+  it('orderByDiet는 선호 종류를 앞으로 옮기고 무리 안의 순서는 지킨다', () => {
+    const picks = [5, 1, 2, 4, 3].map((id) => ({ id, reason: `이유 ${id}` }));
+    expect(orderByDiet(picks, typeOf, 'ready').map((p) => p.id)).toEqual([1, 4, 5, 2, 3]);
+    expect(orderByDiet(picks, typeOf, 'mealkit').map((p) => p.id)).toEqual([5, 2, 3, 1, 4]);
+    expect(orderByDiet(picks, typeOf, 'mixed')).toEqual(picks);
+  });
+
+  it('Gemini 프롬프트 줄: 혼합이면 없고, 완제품·밀키트면 종류를 말한다', () => {
+    expect(dietPrompt('mixed')).toBeNull();
+    expect(dietPrompt('ready')).toContain('식재료·간식');
+    expect(dietPrompt('mealkit')).toContain('밀키트');
+  });
+
+  it('쿼리 diet는 ready·mealkit·mixed만 받고, 없으면 그대로 둔다', () => {
+    const errors = (q: Record<string, string>) =>
+      validateSync(plainToInstance(RecommendationQueryDto, { calories: '2000', ...q })).map((e) => e.property);
+    expect(errors({})).toEqual([]);
+    for (const diet of ['ready', 'mealkit', 'mixed']) expect(errors({ diet })).toEqual([]);
+    expect(errors({ diet: 'vegan' })).toEqual(['diet']);
   });
 });
 
