@@ -16,7 +16,7 @@ import 'product_detail_screen.dart';
 import 'product_image.dart';
 import 'shop_ui.dart';
 
-// 예전 쇼핑 탭(shopping/presentation/shopping_tab.dart)의 화면 배치를 그대로 쓰고,
+// 예전 가짜 쇼핑 탭(정리하며 지움)의 화면 배치를 그대로 쓰고,
 // 내용은 서버에 등록된 상품과 AI 추천으로 채운다. 등록하지 않은 값(할인, 별점, 적합도 등)은 넣지 않는다.
 
 const _green = AppTheme.primary;

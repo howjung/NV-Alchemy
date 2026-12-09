@@ -247,7 +247,7 @@ npm run points:grant -- smoke.final@example.com 3000
 | `lib/features/home/presentation/home_screens.dart` | 쇼핑 탭을 `ShoppingTab`에서 `ShopTab(active:, todayMeals:)`로 바꿈. 가짜 쇼핑 탭에서만 쓰던 상태와 하단바 숨김을 정리. 팀의 `dayCalories` 등은 유지 |
 | `lib/features/profile/presentation/profile_tab.dart` | "주문 · 구독 내역"이 `/shop/orders`를 열게 함. 탈퇴 화면은 서버(`GET /subscriptions`)에 진행 중인 구독이 있을 때만 해지 안내를 보여 주고, 해지하고 돌아오면 다시 확인. 안내 문구를 "모의 주문 · 구독 기록도 함께 삭제돼요."로 바꿈 (서버가 실제로 지우므로). 팀의 비밀번호 확인 탈퇴는 그대로 둠 |
 | `lib/core/state/user_data.dart` | 기기에 저장하던 `hasSubscription` 제거 (서버에서 확인하도록 바뀜) |
-| `lib/features/shopping/presentation/shopping_tab.dart` | `hasSubscription = ...` 한 줄만 제거 |
+| `lib/features/shopping/presentation/shopping_tab.dart` | `hasSubscription = ...` 한 줄만 제거 (2026-12-09 정리하며 파일째 지움) |
 | `pubspec.yaml` | `url_launcher`(상품 페이지 열기) 추가. 테스트용으로 `url_launcher_platform_interface`, `plugin_platform_interface`를 dev 의존성에 추가 |
 | `test/profile_tab_test.dart` | 구독 서버 응답을 흉내 내는 `MockClient`를 넣음. "모든 구독이 해지되면 안내 숨김" 테스트를 추가. 로그인 상태라 포인트 표시를 `···P`로 기대하도록 고침 |
 | `test/user_data_test.dart` | `hasSubscription` 저장·복원 확인 부분 제거 |
@@ -256,8 +256,9 @@ npm run points:grant -- smoke.final@example.com 3000
 예전 테스트는 이 칸을 채우지 않아서 [다음]을 눌러도 "휴대폰 번호를 확인해 주세요"에서 멈췄습니다 (10건 중 4건 실패).
 앱 코드는 그대로 두고, 테스트가 휴대폰 칸에 `010-1234-5678`을 넣게 바꿨습니다. 휴대폰 번호 형식 검사 사례도 1건 추가했습니다.
 
-**예전 가짜 쇼핑 화면:** `features/shopping/presentation/shopping_tab.dart` 안의 `ShoppingTab`, `CartScreen`,
-`CheckoutScreen`, `OrderCompleteScreen`, `OrdersScreen`은 파일을 지우지 않고, 경로와 탭 연결만 끊었습니다.
+**예전 가짜 쇼핑 화면:** 통합 때는 `features/shopping/presentation/shopping_tab.dart` 안의 `ShoppingTab`, `CartScreen`,
+`CheckoutScreen`, `OrderCompleteScreen`, `OrdersScreen`을 지우지 않고 경로와 탭 연결만 끊었습니다.
+2026-12-09 정리 작업에서 폴더째 지웠습니다(테스트·이미지·경로 포함, 목록은 CLAUDE.md "정리한 목록").
 
 ## 통합할 때 확인한 결과 (2026-12-07)
 

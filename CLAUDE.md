@@ -29,7 +29,6 @@ antifreeze_final/
 │   ├── lib/core/state/      앱 상태 (user_data, body_metrics, my_posts, avatars 등)
 │   ├── lib/core/theme, widgets  공통 테마·위젯
 │   └── lib/features/        auth, onboarding, home(AI 코치 포함), records, social(크루), shop(쇼핑), profile
-│                            shopping/은 예전 가짜 쇼핑 화면 (연결 끊김, 파일만 보존)
 └── backend/    NestJS + TypeORM
     ├── src/main.ts          PORT(기본 3000), TZ=UTC, 전역 ValidationPipe, CORS
     ├── src/app.module.ts    루트 모듈, DATABASE_URL, synchronize: true
@@ -91,7 +90,25 @@ flutter test
 | `773f733` | 묶음 D 다음 행동: `core/state/meal_gap.dart`(가장 부족한 영양소, 목표의 30% 이상 남을 때만, 칼로리 다 채우면 없음, 동률은 단백질→탄수화물→지방). `home/presentation/meal_next_step.dart`: 오늘 식단 저장 직후 알림 — 부족만 [추천 보기], 크루만 [크루에 인증하기], 둘 다 [다음 할 일] 시트. [추천 보기]는 쇼핑 탭 + 카테고리 전체 + AI 추천만 보기(`ShopTab.aiOnlyRequest`), 인증은 끼니가 골라진 `SocialComposeScreen(initialMeal)`. 홈·기록 탭 모두 `MainShell._mealDone`으로 |
 | `cf8547c` | 묶음 E 선호 식단: `GET /shop/recommendations`에 `diet=ready\|mealkit\|mixed`(선택, 없으면 mixed = 예전과 같음). 규칙은 선호 종류(완제품 = 식재료·간식, 밀키트 = 밀키트) +2점·종류별 한도 3, 합친 뒤 `orderByDiet`로 선호 종류를 앞으로(순서 보장), Gemini 프롬프트는 ready·mealkit일 때만 한 줄(`dietPrompt`). 앱 `core/state/food_style.dart`: 프로필 값 → diet, 기본 카테고리(밀키트 위주만 밀키트, 완제품·혼합은 전체 상품), 바꾸면 `foodStyleChanged()` → 추천 stale + 쇼핑 탭 카테고리·추천 바로 다시. [추천 보기]로 처음 열 때는 전체 + AI 추천만 보기가 우선. 선호는 기기에만 저장(DB 변경 없음) |
 
-테스트 개수: flutter 271개, npm 167개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다 (2026-12-08 시연용 3000P 적립, 잔액 3005P).
+테스트 개수: flutter 261개(정리하며 예전 쇼핑 테스트 10개 지움), npm 167개. 테스트 계정 `smoke.final@example.com`이 DB에 있습니다 (2026-12-08 시연용 3000P 적립, 잔액 3005P).
+
+## 정리한 목록 (2026-12-09, 앱에서 쓰지 않는 코드)
+
+사용자가 이 정리 작업에 한해 "팀 파일 보존" 예외를 허락했습니다. 근거는 `lib/`·`test/` 전체 검색 결과(사용처 0건)입니다.
+되살려야 하면 git 기록에서 꺼냅니다.
+
+- **예전 가짜 쇼핑 화면:** `lib/features/shopping/` 폴더 전체(`shopping_tab.dart`, `shopping_screens.dart`),
+  `test/shopping_tab_test.dart`(테스트 10개), `assets/images/shop_0~4.svg`(5개)
+- **앱에서 열지 않던 경로 13개:** 예전 쇼핑 `shopping`, `cart`, `checkout`, `orderComplete`와 `notifications`, `emptyNotifications`,
+  `records`, `postUpload`, `socialFeed`, `profile`, `bodyMetrics`, `aiSettings`, `account`.
+  화면은 탭·`MaterialPageRoute`로 그대로 열린다. 웹 주소창에 이 주소를 직접 치는 것만 안 된다
+- **경로 표에서만 쓰던 감싸기 화면:** `records/presentation/records_screens.dart`(`RecordsScreen`),
+  `social_screens.dart`의 `PostUploadScreen`·`SocialFeedScreen`, `profile_screens.dart`의 `ProfileScreen`·`BodyMetricsScreen`·`AiSettingsScreen`·`AccountScreen`
+- **쓰지 않던 인자:** `NotificationsScreen.empty`(빈 알림 경로만 씀), `ProfileTab.onOrders`(넘기는 곳 없음)
+- **이미지:** `assets/images/antifreeze_logo.png`(참조 0건. web 아이콘 원본은 `assets_src/antifreeze_logo.png`)
+- **남긴 것:** `crew`·`crewExplore` 경로(알림 링크가 씀), `address`·`payment` 경로와 `AddressScreen`·`PaymentScreen`
+  (배송지·결제 수단 메뉴를 숨긴 뒤 다시 켤 때 쓰는 입구), 패턴으로 쓰는 이미지(`home_mascot_missed$stage` 등)
+- **확인했지만 없던 것:** 게시물 작성의 영상 업로드 선택지(사진 선택은 모두 `pickImage`만 씀)
 
 **남은 작업** (각각 계획부터 보여 주고 승인받기)
 

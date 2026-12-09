@@ -10,19 +10,6 @@ class CrewScreen extends StatelessWidget {
       const MainShell(initialIndex: 2, initialSocialView: SocialView.crew);
 }
 
-class PostUploadScreen extends StatelessWidget {
-  const PostUploadScreen({super.key});
-  @override
-  Widget build(BuildContext context) => const SocialComposeScreen();
-}
-
-class SocialFeedScreen extends StatelessWidget {
-  const SocialFeedScreen({super.key});
-  @override
-  Widget build(BuildContext context) =>
-      const MainShell(initialIndex: 2, initialSocialView: SocialView.feed);
-}
-
 class CrewExploreScreen extends StatelessWidget {
   const CrewExploreScreen({super.key});
   @override

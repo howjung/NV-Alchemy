@@ -1,34 +1,8 @@
 import 'package:flutter/widgets.dart';
 
-import '../../home/presentation/home_screens.dart';
 import 'profile_tab.dart';
 
-class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
-  @override
-  Widget build(BuildContext context) => const MainShell(initialIndex: 4);
-}
-
-class BodyMetricsScreen extends StatelessWidget {
-  const BodyMetricsScreen({super.key});
-  @override
-  Widget build(BuildContext context) =>
-      const ProfileTab(initialView: ProfileView.metrics);
-}
-
-class AiSettingsScreen extends StatelessWidget {
-  const AiSettingsScreen({super.key});
-  @override
-  Widget build(BuildContext context) =>
-      const ProfileTab(initialView: ProfileView.ai);
-}
-
-class AccountScreen extends StatelessWidget {
-  const AccountScreen({super.key});
-  @override
-  Widget build(BuildContext context) =>
-      const ProfileTab(initialView: ProfileView.account);
-}
+// 배송지·결제 수단은 프로필 메뉴에서 숨겼다. 다시 켤 때 쓰도록 경로(AppRoutes.address·payment)로만 연다.
 
 class AddressScreen extends StatelessWidget {
   const AddressScreen({super.key});

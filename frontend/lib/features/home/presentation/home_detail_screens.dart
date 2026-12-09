@@ -165,15 +165,9 @@ Future<bool> showFrozenPopup(BuildContext context) async =>
     false;
 
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({
-    this.unread = true,
-    this.empty = false,
-    this.onRead,
-    super.key,
-  });
+  const NotificationsScreen({this.unread = true, this.onRead, super.key});
 
   final bool unread;
-  final bool empty;
   final VoidCallback? onRead;
 
   @override
@@ -274,7 +268,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   Widget build(BuildContext context) => _DetailPage(
     title: '알림',
-    action: widget.empty || _loading || _error != null || _shown.isEmpty
+    action: _loading || _error != null || _shown.isEmpty
         ? null
         : TextButton(
             onPressed: _unread ? _readAll : null,
@@ -293,7 +287,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               child: TextButton(onPressed: _load, child: const Text('다시 시도')),
             ),
           ]
-        : widget.empty || _shown.isEmpty
+        : _shown.isEmpty
         ? [
             const SizedBox(height: 155),
             Center(

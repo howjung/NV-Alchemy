@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../profile/presentation/profile_tab.dart';
 
-// 기존 가짜 결제 쇼핑 탭(shopping/presentation/shopping_tab.dart)은 지우지 않고 연결만 끊었다.
+// 쇼핑 탭은 서버 상품·AI 추천·모의 결제를 쓰는 shop/ 화면이다(예전 가짜 쇼핑 화면은 정리하며 지웠다).
 import '../../shop/presentation/shop_tab.dart';
 
 import '../../social/presentation/social_tab.dart';

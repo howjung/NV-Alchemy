@@ -123,14 +123,12 @@ class _TrendPainter extends CustomPainter {
 class ProfileTab extends StatefulWidget {
   const ProfileTab({
     this.initialView,
-    this.onOrders,
     this.weights,
     this.today,
     this.dayCalories,
     super.key,
   });
   final ProfileView? initialView;
-  final VoidCallback? onOrders;
   // 서버 체중 기록. null이면(로그인 전) Figma 예시 그래프를 보여 준다.
   final Map<DateTime, double>? weights;
   final DateTime? today;
@@ -253,8 +251,7 @@ class _ProfileTabState extends State<ProfileTab> {
               _row(
                 '주문 · 구독 내역',
                 // 새 주문 · 구독 내역 화면(OrderHistoryScreen, GET /orders)으로 연다
-                widget.onOrders ??
-                    () => Navigator.pushNamed(context, AppRoutes.orderHistory),
+                () => Navigator.pushNamed(context, AppRoutes.orderHistory),
                 icon: Icons.receipt_long_outlined,
               ),
               _row(
