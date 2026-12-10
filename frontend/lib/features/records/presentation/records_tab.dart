@@ -235,7 +235,7 @@ class _RecordsTabState extends State<RecordsTab> {
                 ),
               const SizedBox(height: 12),
               _aiCard(Colors.white, [
-                const Text('이렇게 계산했어요', style: _bold),
+                const Text('오늘 남은 양 (하루 목표 기준)', style: _bold),
                 const SizedBox(height: 6),
                 for (final (label, value) in rows)
                   Padding(

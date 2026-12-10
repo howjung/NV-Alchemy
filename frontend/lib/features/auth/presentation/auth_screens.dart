@@ -135,8 +135,9 @@ class _SplashScreenState extends State<SplashScreen>
   // 눈 뜬 정도: 감은 채 떨어지다 첫 튐 꼭대기에서 번쩍 뜨고, 자리 잡은 뒤 한 번 깜빡
   static double _eyes(double t) {
     if (t < .36) return .08;
-    if (t < .44)
+    if (t < .44) {
       return .08 + .92 * Curves.easeOutBack.transform(_seg(t, .36, .44));
+    }
     return 1 - .92 * _pulse(t, .74, .035);
   }
 

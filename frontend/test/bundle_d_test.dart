@@ -75,95 +75,73 @@ void main() {
     });
   });
 
-  group('저장 직후 알림', () {
-    late List<String> opened;
-
-    // 오늘 식단 [meals]로 알림을 띄우는 버튼 하나짜리 화면
-    Future<void> pump(
-      WidgetTester tester, {
-      required Map<String, HomeMeal> meals,
-      required bool inCrew,
-    }) async {
+  group('저장 직후 코치 카드 ([보강·하우정] 다음 행동 + 코치 카드)', () {
+    // 로그인 전 예시 화면(서버 없이 바로 반영)에서 홈 저녁 식단을 저장한다
+    Future<void> saveDinner(WidgetTester tester, List<String> values) async {
       tester.view.physicalSize = const Size(402, 874);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      opened = [];
+      await tester.pumpWidget(const MaterialApp(home: MainShell()));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('저녁').first);
+      await tester.tap(find.text('저녁').first);
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextField);
+      for (var i = 0; i < values.length; i++) {
+        await tester.enterText(fields.at(i), values[i]);
+      }
+      await tester.pump();
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+      // 먼저 완료 토스트(카드는 아직 화면 밖)
+      expect(find.text('저녁 식단을 기록했어요').hitTestable(), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2)); // 2초 뒤 카드가 올라온다
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('부족한 영양을 카드로 알리고 [추천 보기] → 쇼핑 탭', (tester) async {
+      await saveDinner(tester, ['두부 샐러드']);
+      expect(find.text('✦ AI 코치'), findsOneWidget);
+      expect(find.textContaining('g 부족해요'), findsOneWidget);
+      expect(find.text('크루 인증'), findsNothing); // 로그인 전에는 크루가 없다
+      await tester.tap(find.text('추천 보기'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        3,
+      );
+      await tester.pump(const Duration(seconds: 9));
+    });
+
+    testWidgets('목표를 다 채웠으면 완료 문구, 8초 뒤 내려간다', (tester) async {
+      await saveDinner(tester, ['한상 차림', '2400', '360', '160', '90']);
+      expect(find.text('✦ AI 코치'), findsOneWidget);
+      expect(find.textContaining('g 부족해요'), findsNothing);
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pumpAndSettle();
+      expect(find.text('물어보기').hitTestable(), findsNothing);
+    });
+
+    testWidgets('크루 인증: 방금 끼니가 골라진 인증 화면', (tester) async {
+      tester.view.physicalSize = const Size(402, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () => showMealNextStep(
-                  context,
-                  todayMeals: meals,
-                  mealType: '저녁',
-                  done: '저녁 식단을 기록했어요',
-                  inCrew: inCrew,
-                  onOpenRecs: () => opened.add('recs'),
-                ),
-                child: const Text('저장 완료'),
+                onPressed: () => certifyMeal(context, '저녁'),
+                child: const Text('인증'),
               ),
             ),
           ),
         ),
       );
-      await tester.tap(find.text('저장 완료'));
-      await tester.pumpAndSettle(); // 알림이 다 올라온 뒤에 버튼을 누른다
-    }
-
-    const hungry = <String, HomeMeal>{
-      '저녁': (type: '저녁', values: ['샐러드', '200', '10', '5', '3']),
-    };
-    // 목표를 모두 채운 하루(칼로리 초과)
-    const full = <String, HomeMeal>{
-      '저녁': (type: '저녁', values: ['뷔페', '5000', '900', '900', '900']),
-    };
-
-    testWidgets('부족한 영양만 있으면 [추천 보기]', (tester) async {
-      await pump(tester, meals: hungry, inCrew: false);
-      expect(find.textContaining('g 부족해요'), findsOneWidget);
-      await tester.tap(find.text('추천 보기'));
-      await tester.pump();
-      expect(opened, ['recs']);
-      await tester.pump(const Duration(seconds: 5));
-    });
-
-    testWidgets('크루만 해당되면 완료 문구 + [크루에 인증하기] → 끼니가 골라진 인증 화면', (tester) async {
-      await pump(tester, meals: full, inCrew: true);
-      expect(find.text('저녁 식단을 기록했어요'), findsOneWidget);
-      await tester.tap(find.text('크루에 인증하기'));
+      await tester.tap(find.text('인증'));
       await tester.pumpAndSettle();
       expect(find.text('식단 인증'), findsOneWidget);
-      expect(find.text('저녁'), findsOneWidget); // 끼니 칸이 저녁으로 골라져 있다
-    });
-
-    testWidgets('둘 다면 [다음 할 일] → 두 가지를 고르는 시트', (tester) async {
-      await pump(tester, meals: hungry, inCrew: true);
-      expect(find.textContaining('g 부족해요'), findsOneWidget);
-      await tester.tap(find.text('다음 할 일'));
-      await tester.pumpAndSettle();
-      expect(find.text('추천 상품 보기'), findsOneWidget);
-      expect(find.text('크루에 인증하기'), findsOneWidget);
-      expect(find.text('방금 기록한 저녁 식단으로'), findsOneWidget);
-
-      await tester.tap(find.text('추천 상품 보기'));
-      await tester.pumpAndSettle();
-      expect(opened, ['recs']);
-
-      await tester.tap(find.text('저장 완료'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('다음 할 일'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('크루에 인증하기'));
-      await tester.pumpAndSettle();
-      expect(find.text('식단 인증'), findsOneWidget);
-    });
-
-    testWidgets('둘 다 없으면 완료 문구만', (tester) async {
-      await pump(tester, meals: full, inCrew: false);
-      expect(find.text('저녁 식단을 기록했어요'), findsOneWidget);
-      expect(find.byType(SnackBarAction), findsNothing);
-      await tester.pump(const Duration(seconds: 5));
+      expect(find.text('저녁'), findsOneWidget);
     });
   });
 
@@ -254,30 +232,5 @@ void main() {
     await tester.pumpWidget(shop(1));
     await tester.pumpAndSettle();
     expect(aiOnly(), isTrue);
-  });
-
-  testWidgets('홈에서 식단을 저장하고 [추천 보기]를 누르면 쇼핑 탭으로 간다', (tester) async {
-    // 로그인 전 예시 화면(서버 없이 바로 반영)
-    tester.view.physicalSize = const Size(402, 874);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(const MaterialApp(home: MainShell()));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('저녁').first);
-    await tester.tap(find.text('저녁').first);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '두부 샐러드');
-    await tester.pump();
-    await tester.tap(find.text('저장'));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('g 부족해요'), findsOneWidget);
-    await tester.tap(find.text('추천 보기'));
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      3,
-    );
   });
 }

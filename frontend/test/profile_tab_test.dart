@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:capstone/core/state/shop_cart.dart';
 import 'package:capstone/core/api/auth_api.dart';
-import 'package:capstone/core/api/record_api.dart';
 import 'package:capstone/core/state/moderation.dart';
 import 'package:capstone/core/state/user_data.dart';
 import 'package:capstone/features/profile/presentation/profile_tab.dart';

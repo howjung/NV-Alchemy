@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -164,9 +167,121 @@ class _MainShellState extends State<MainShell> {
   Future<void> _refreshTip() async {
     try {
       final tip = await fetchTip();
-      if (mounted) setState(() => _tip = tip);
+      if (!mounted) return;
+      setState(() {
+        _tip = tip;
+        _tipFresh = true;
+        if (_coachArmed) _coach = tip; // 카드가 떠 있거나 곧 뜨면 Gemini 문구로 바꾼다
+      });
     } catch (_) {}
   }
+
+  // [보강·하우정] 식단 저장 뒤 마스코트 코치 카드. 저장 완료 토스트를 2초 보여 준 뒤 올리고 8초 뒤 내린다
+  bool _tipFresh = false; // 마지막 저장 뒤에 받은 한마디인지
+  bool _coachArmed = false; // 카드가 떠 있거나 곧 뜬다
+  AiTip? _coach; // 내려가는 동안에도 내용을 그리도록 숨길 때 지우지 않는다
+  bool _coachShown = false;
+  String _coachMeal = '';
+  bool _coachCrew = false;
+  Timer? _coachTimer;
+
+  void _armCoach(
+    AiTip content, {
+    required String mealType,
+    required bool crew,
+  }) {
+    _coachTimer?.cancel();
+    _coachArmed = true;
+    _coach = content;
+    _coachMeal = mealType;
+    _coachCrew = crew;
+    _coachTimer = Timer(const Duration(seconds: 2), () {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(_shellContext)?.hideCurrentSnackBar();
+      setState(() => _coachShown = true);
+      _coachTimer = Timer(const Duration(seconds: 8), _hideCoach);
+    });
+  }
+
+  void _hideCoach() {
+    _coachTimer?.cancel();
+    _coachArmed = false;
+    if (mounted && _coachShown) setState(() => _coachShown = false);
+  }
+
+  late BuildContext _shellContext = context;
+
+  @override
+  void dispose() {
+    _coachTimer?.cancel();
+    super.dispose();
+  }
+
+  HeroLook get _look => heroLook(
+    _streak,
+    weightToday: _online && _weights.containsKey(_today),
+    failed: _loadError != null,
+  );
+
+  Widget _coachCard() => Positioned(
+    left: 12,
+    right: 12,
+    bottom: 12,
+    child: IgnorePointer(
+      ignoring: !_coachShown,
+      child: AnimatedSlide(
+        offset: _coachShown ? Offset.zero : const Offset(0, 1.3),
+        duration: const Duration(milliseconds: 420),
+        curve: _coachShown ? Curves.easeOutBack : Curves.easeInCubic,
+        child: AnimatedOpacity(
+          opacity: _coachShown ? 1 : 0,
+          duration: const Duration(milliseconds: 250),
+          // 올라오기 전(2초 대기)에는 그리지 않는다
+          child: _coach == null || (_coachArmed && !_coachShown)
+              ? const SizedBox.shrink()
+              : Dismissible(
+                  key: ValueKey(_coach!.title),
+                  direction: DismissDirection.down,
+                  onDismissed: (_) => setState(() {
+                    _coachShown = false;
+                    _coach = null;
+                  }),
+                  child: _CoachCard(
+                    tip: _coach!,
+                    mascot: _look.mascot,
+                    onClose: _hideCoach,
+                    onCertify: _coachCrew
+                        ? () {
+                            _hideCoach();
+                            certifyMeal(context, _coachMeal);
+                          }
+                        : null,
+                    onAsk: () {
+                      _hideCoach();
+                      Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => AiChatScreen(
+                            mascot: _look.mascot,
+                            tip: _tipFresh ? _tip : null,
+                            onOpenShop: () => setState(() => _index = 3),
+                          ),
+                        ),
+                      );
+                    },
+                    onShop: () {
+                      _hideCoach();
+                      setState(() {
+                        _aiOnlyRequest++;
+                        _index = 3;
+                      });
+                    },
+                  ),
+                ),
+        ),
+      ),
+    ),
+  );
 
   /// 연속 기록이 끊기면 한 번만 안내한다(H7). 다시 이어지면 다음 끊김에 또 알린다.
   Future<void> _announceFrozen(Streak streak) async {
@@ -209,6 +324,7 @@ class _MainShellState extends State<MainShell> {
       apply();
       _tip = null;
     });
+    _tipFresh = false;
     _refreshTip();
     try {
       final streak = await fetchStreak();
@@ -362,19 +478,25 @@ class _MainShellState extends State<MainShell> {
   // 늘리면 쇼핑 탭이 "AI 추천 상품만 보기"를 켠다(식단 저장 뒤 [추천 보기])
   var _aiOnlyRequest = 0;
 
-  /// 식단 저장 뒤 다음 행동(부족한 영양 → 추천, 크루 → 인증)을 알린다. 오늘 식단 기준.
-  void _mealDone(BuildContext context, String mealType, String done) =>
-      showMealNextStep(
-        context,
-        todayMeals: _mealsByDate[_today] ?? const {},
-        mealType: mealType,
-        done: done,
-        inCrew: _online && inCrew.value,
-        onOpenRecs: () => setState(() {
-          _aiOnlyRequest++;
-          _index = 3;
-        }),
-      );
+  /// 식단 저장 뒤 다음 행동을 마스코트 코치 카드로 알린다. 오늘 식단 기준.
+  /// [보강·하우정] 민재 '다음 행동'(부족한 영양 → 추천, 크루 → 인증)과 하우정 코치 카드를 합침:
+  /// 처음엔 앱이 계산한 부족 영양을 보여 주고, Gemini 한마디가 오면 그 문구로 바꾼다.
+  void _mealDone(BuildContext context, String mealType, String done) {
+    showAppToast(context, done);
+    final gap = todayMealGap(_mealsByDate[_today] ?? const {});
+    final tip = _tipFresh ? _tip : null;
+    _armCoach(
+      tip ??
+          (gap == null
+              ? (title: done, body: '오늘 목표에 맞게 잘 먹고 있어요')
+              : (
+                  title: '${gap.name} ${gap.grams}g 부족해요',
+                  body: '다음 끼니에서 채워 보세요',
+                )),
+      mealType: mealType,
+      crew: _online && inCrew.value,
+    );
+  }
 
   @override
   Widget build(BuildContext context) => AppScreenFrame(
@@ -383,109 +505,113 @@ class _MainShellState extends State<MainShell> {
     child: ScaffoldMessenger(
       child: Scaffold(
         backgroundColor: Colors.white,
-        body: _withSyncBar(
-          IndexedStack(
-            index: _index,
-            children: [
-              _HomeTab(
-                online: _online,
-                metrics: _metrics,
-                onMetricsChanged: _updateHomeMetrics,
-                onWeightSaved: (weight) => _saveWeight(_today, weight),
-                yesterdayWeight: _online
-                    ? _weights[DateUtils.addDaysToDate(_today, -1)]
-                    : 68.5,
-                date: _today,
-                look: heroLook(
-                  _streak,
-                  weightToday: _online && _weights.containsKey(_today),
-                  failed: _loadError != null,
-                ),
-                streakDays: _streak?.days,
-                tip: _tip,
-                meals: _mealsByDate[_today] ?? const {},
-                // 로그인 전 예시 화면은 Figma 예시 그림을 그대로 쓴다.
-                week: _online ? weekRecord(_today, _mealsByDate) : null,
-                weightTrend: _online ? recentWeights(_weights) : null,
-                onMealSaved: (meal) => _saveMeal(_today, meal),
-                onMealDone: _mealDone,
-              ),
-              RecordsTab(
-                onOpenShop: () => setState(() => _index = 3),
-                onMealDone: _mealDone,
-                today: _today,
-                height: _online ? _metrics.height : 172,
-                defaultWeight: _online ? _metrics.weight : 68.2,
-                weights: _weights,
-                onWeightSaved: _saveWeight,
-                mealsByDate: _mealsByDate,
-                onMealSaved: _saveMeal,
-                onMealDeleted: _deleteMeal,
-              ),
-              SocialTab(initialView: widget.initialSocialView),
-              // 쇼핑 탭을 처음 열 때 추천을 불러온다(앱이 켜질 때 Gemini를 부르지 않게)
-              // AI 패널의 남은 양이 홈 화면과 같은 숫자가 되도록 같은 오늘 식단을 넘긴다
-              ShopTab(
-                active: _index == 3,
-                aiOnlyRequest: _aiOnlyRequest,
-                todayMeals: _online
-                    ? (_mealsByDate[_today] ?? const {})
-                    : const {},
-              ),
-              // 주문 · 구독 내역은 프로필에서 OrderHistoryScreen(/shop/orders)으로 연다
-              ProfileTab(
-                weights: _online ? _weights : null,
-                today: _today,
-                dayCalories: _online ? _weekCalories() : null,
-              ),
-            ],
-          ),
+        body: Builder(
+          builder: (context) {
+            _shellContext = context; // 탭 토스트와 같은 ScaffoldMessenger
+            return Stack(children: [_tabs(), _coachCard()]);
+          },
         ),
         // 넓은 화면(크롬)에서도 본문과 같은 최대 폭(402)으로 가운데에 둔다
-        bottomNavigationBar: _maxWidth402(NavigationBar(
-          height: 72,
-          backgroundColor: Colors.white,
-          indicatorColor: const Color(0xFFE4F2F4),
-          selectedIndex: _index,
-          labelTextStyle: WidgetStateProperty.resolveWith(
-            (states) => TextStyle(
-              fontSize: 11,
-              fontWeight: states.contains(WidgetState.selected)
-                  ? FontWeight.w700
-                  : FontWeight.w400,
-            ),
-          ),
-          onDestinationSelected: (value) => setState(() => _index = value),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
-              label: '홈',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.calendar_month_outlined),
-              selectedIcon: Icon(Icons.calendar_month),
-              label: '기록',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.groups_outlined),
-              selectedIcon: Icon(Icons.groups),
-              label: '소셜',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.shopping_bag_outlined),
-              selectedIcon: Icon(Icons.shopping_bag),
-              label: '쇼핑',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: '프로필',
-            ),
-          ],
-        )),
+        bottomNavigationBar: _maxWidth402(_navBar()),
       ),
     ),
+  );
+
+  Widget _tabs() => _withSyncBar(
+    IndexedStack(
+      index: _index,
+      children: [
+        _HomeTab(
+          online: _online,
+          metrics: _metrics,
+          onMetricsChanged: _updateHomeMetrics,
+          onWeightSaved: (weight) => _saveWeight(_today, weight),
+          yesterdayWeight: _online
+              ? _weights[DateUtils.addDaysToDate(_today, -1)]
+              : 68.5,
+          date: _today,
+          look: _look,
+          streakDays: _streak?.days,
+          tip: _tip,
+          meals: _mealsByDate[_today] ?? const {},
+          // 로그인 전 예시 화면은 Figma 예시 그림을 그대로 쓴다.
+          week: _online ? weekRecord(_today, _mealsByDate) : null,
+          weightTrend: _online ? recentWeights(_weights) : null,
+          onMealSaved: (meal) => _saveMeal(_today, meal),
+          onOpenShop: () => setState(() => _index = 3),
+          onMealDone: _mealDone,
+        ),
+        RecordsTab(
+          onOpenShop: () => setState(() => _index = 3),
+          onMealDone: _mealDone,
+          today: _today,
+          height: _online ? _metrics.height : 172,
+          defaultWeight: _online ? _metrics.weight : 68.2,
+          weights: _weights,
+          onWeightSaved: _saveWeight,
+          mealsByDate: _mealsByDate,
+          onMealSaved: _saveMeal,
+          onMealDeleted: _deleteMeal,
+        ),
+        SocialTab(initialView: widget.initialSocialView),
+        // 쇼핑 탭을 처음 열 때 추천을 불러온다(앱이 켜질 때 Gemini를 부르지 않게)
+        // AI 패널의 남은 양이 홈 화면과 같은 숫자가 되도록 같은 오늘 식단을 넘긴다
+        ShopTab(
+          active: _index == 3,
+          aiOnlyRequest: _aiOnlyRequest,
+          todayMeals: _online ? (_mealsByDate[_today] ?? const {}) : const {},
+        ),
+        // 주문 · 구독 내역은 프로필에서 OrderHistoryScreen(/shop/orders)으로 연다
+        ProfileTab(
+          weights: _online ? _weights : null,
+          today: _today,
+          dayCalories: _online ? _weekCalories() : null,
+        ),
+      ],
+    ),
+  );
+
+  Widget _navBar() => NavigationBar(
+    height: 72,
+    backgroundColor: Colors.white,
+    indicatorColor: const Color(0xFFE4F2F4),
+    selectedIndex: _index,
+    labelTextStyle: WidgetStateProperty.resolveWith(
+      (states) => TextStyle(
+        fontSize: 11,
+        fontWeight: states.contains(WidgetState.selected)
+            ? FontWeight.w700
+            : FontWeight.w400,
+      ),
+    ),
+    onDestinationSelected: (value) => setState(() => _index = value),
+    destinations: const [
+      NavigationDestination(
+        icon: Icon(Icons.home_outlined),
+        selectedIcon: Icon(Icons.home),
+        label: '홈',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.calendar_month_outlined),
+        selectedIcon: Icon(Icons.calendar_month),
+        label: '기록',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.groups_outlined),
+        selectedIcon: Icon(Icons.groups),
+        label: '소셜',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.shopping_bag_outlined),
+        selectedIcon: Icon(Icons.shopping_bag),
+        label: '쇼핑',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.person_outline),
+        selectedIcon: Icon(Icons.person),
+        label: '프로필',
+      ),
+    ],
   );
 }
 
@@ -504,6 +630,7 @@ class _HomeTab extends StatefulWidget {
     required this.week,
     required this.weightTrend,
     required this.onMealSaved,
+    required this.onOpenShop,
     required this.onMealDone,
   });
 
@@ -519,6 +646,7 @@ class _HomeTab extends StatefulWidget {
   final Future<String?> Function(HomeMeal) onMealSaved;
   final Future<String?> Function(double) onWeightSaved;
   final double? yesterdayWeight;
+  final VoidCallback onOpenShop;
 
   final HomeMetrics metrics;
   final Future<String?> Function(HomeMetrics) onMetricsChanged;
@@ -539,13 +667,41 @@ class _HomeTabState extends State<_HomeTab> {
     String? mealType, // 식단이면 저장 뒤 다음 행동(부족한 영양·크루 인증)을 알린다
   ]) async {
     if (widget.online) showAppToast(context, '저장하는 중이에요');
+    _tipPending = widget.online;
     final error = await save();
     if (!mounted) return;
+    if (error != null) _tipPending = false;
     if (error == null && mealType != null) {
       return widget.onMealDone(context, mealType, done!);
     }
     final message = error ?? done ?? (widget.online ? '저장했어요' : null);
     if (message != null) showAppToast(context, message);
+  }
+
+  // [보강·하우정] 홈에서 저장한 뒤 새 AI 한마디가 오면 맨 위로 올라가 마스코트 반응을 보여 준다(코치 카드는 셸이 띄운다)
+  bool _tipPending = false;
+  final _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(covariant _HomeTab old) {
+    super.didUpdateWidget(old);
+    if (!_tipPending || widget.tip == null || identical(widget.tip, old.tip)) {
+      return;
+    }
+    _tipPending = false;
+    if (_scroll.hasClients && _scroll.offset > 0) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 650),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
   Future<void> _recordMeal(String type) async {
@@ -588,7 +744,7 @@ class _HomeTabState extends State<_HomeTab> {
   @override
   Widget build(BuildContext context) => Stack(
     children: [
-      _scroll(),
+      _scrollView(),
       // 날짜·연속 기록·포인트·알림은 스크롤해도 맨 위에 남긴다. 위쪽 색은 하늘색과 같아 처음엔 이어져 보인다.
       Positioned(
         top: 0,
@@ -603,7 +759,8 @@ class _HomeTabState extends State<_HomeTab> {
     ],
   );
 
-  Widget _scroll() => CustomScrollView(
+  Widget _scrollView() => CustomScrollView(
+    controller: _scroll,
     slivers: [
       SliverToBoxAdapter(
         child: _HomeHero(
@@ -612,6 +769,7 @@ class _HomeTabState extends State<_HomeTab> {
           days: widget.streakDays,
           tip: widget.tip,
           sample: !widget.online,
+          onOpenShop: widget.onOpenShop,
         ),
       ),
       SliverToBoxAdapter(
@@ -712,7 +870,9 @@ class _HomeHero extends StatefulWidget {
     required this.days,
     required this.tip,
     required this.sample,
+    required this.onOpenShop,
   });
+  final VoidCallback onOpenShop;
 
   final DateTime date;
   final HeroLook look;
@@ -724,7 +884,53 @@ class _HomeHero extends StatefulWidget {
   State<_HomeHero> createState() => _HomeHeroState();
 }
 
-class _HomeHeroState extends State<_HomeHero> {
+class _HomeHeroState extends State<_HomeHero>
+    with SingleTickerProviderStateMixin {
+  // [보강·하우정] 새 AI 한마디가 오면 마스코트가 통통 튀고 말풍선이 살짝 커졌다 돌아온다
+  late final _bounce = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void didUpdateWidget(covariant _HomeHero old) {
+    super.didUpdateWidget(old);
+    if (widget.tip != null && !identical(widget.tip, old.tip)) {
+      _bounce.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _bounce.dispose();
+    super.dispose();
+  }
+
+  /// 두 번 튀고(두 번째는 작게) 착지할 때 살짝 납작해진다
+  Widget _bouncy(Widget child, {double height = 22, bool squash = true}) =>
+      AnimatedBuilder(
+        animation: _bounce,
+        child: child,
+        builder: (context, child) {
+          final t = _bounce.value;
+          final hop = t < .55
+              ? math.sin(math.pi * t / .55)
+              : .35 * math.sin(math.pi * (t - .55) / .45);
+          final land = squash && t > 0 && t < 1
+              ? .08 * math.max(0, 1 - ((t - .55).abs() / .08))
+              : 0.0;
+          return Transform.translate(
+            offset: Offset(0, -height * hop),
+            child: Transform.scale(
+              scaleX: 1 + land,
+              scaleY: 1 - land,
+              alignment: Alignment.bottomCenter,
+              child: child,
+            ),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 593,
@@ -792,10 +998,12 @@ class _HomeHeroState extends State<_HomeHero> {
           left: 18,
           right: 0,
           child: Center(
-            child: SvgPicture.asset(
-              widget.look.mascot,
-              width: widget.look.size.width,
-              height: widget.look.size.height,
+            child: _bouncy(
+              SvgPicture.asset(
+                widget.look.mascot,
+                width: widget.look.size.width,
+                height: widget.look.size.height,
+              ),
             ),
           ),
         ),
@@ -818,67 +1026,74 @@ class _HomeHeroState extends State<_HomeHero> {
                     : () => Navigator.push<void>(
                         context,
                         MaterialPageRoute(
-                          builder: (_) =>
-                              AiChatScreen(mascot: widget.look.mascot),
-                        ),
-                      ),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: Border.all(
-                      color: const Color(0xFF5A4BFF),
-                      width: 1.4,
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // PRD 6: AI 응답이 없으면(불러오는 중·실패) AI 부분을 숨긴다.
-                      // 로그인 전 예시 화면은 Figma 문구를 그대로 쓴다.
-                      if (widget.sample || widget.tip != null) ...[
-                        _AiBadge(chat: !widget.sample),
-                        const SizedBox(height: 3),
-                        Text(
-                          widget.tip?.title ?? '단백질이 53g 부족해요',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppTheme.primary,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                          builder: (_) => AiChatScreen(
+                            mascot: widget.look.mascot,
+                            tip: widget.tip,
+                            onOpenShop: widget.onOpenShop,
                           ),
                         ),
+                      ),
+                child: _bouncy(
+                  height: 6,
+                  squash: false,
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(
+                        color: const Color(0xFF5A4BFF),
+                        width: 1.4,
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // PRD 6: AI 응답이 없으면(불러오는 중·실패) AI 부분을 숨긴다.
+                        // 로그인 전 예시 화면은 Figma 문구를 그대로 쓴다.
+                        if (widget.sample || widget.tip != null) ...[
+                          _AiBadge(chat: !widget.sample),
+                          const SizedBox(height: 3),
+                          Text(
+                            widget.tip?.title ?? '단백질이 53g 부족해요',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppTheme.primary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            widget.tip?.body ?? '저녁에 계란이나 두부를 더해 보세요',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppTheme.muted,
+                              fontSize: 11,
+                              height: 1.2,
+                            ),
+                          ),
+                          const Divider(height: 8),
+                        ],
+                        // 아래 줄은 연속 기록 상태(Figma Hero 상태 문구)를 보여 준다.
                         Text(
-                          widget.tip?.body ?? '저녁에 계란이나 두부를 더해 보세요',
+                          widget.sample
+                              ? '오늘도 기록하면 7일이에요 · 금빛 테두리까지 1일'
+                              : [
+                                  widget.look.title,
+                                  widget.look.subtitle,
+                                ].where((t) => t.isNotEmpty).join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: AppTheme.muted,
-                            fontSize: 11,
+                            color: Color(0xFF7D8C86),
+                            fontSize: 9.5,
                             height: 1.2,
                           ),
                         ),
-                        const Divider(height: 8),
                       ],
-                      // 아래 줄은 연속 기록 상태(Figma Hero 상태 문구)를 보여 준다.
-                      Text(
-                        widget.sample
-                            ? '오늘도 기록하면 7일이에요 · 금빛 테두리까지 1일'
-                            : [
-                                widget.look.title,
-                                widget.look.subtitle,
-                              ].where((t) => t.isNotEmpty).join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF7D8C86),
-                          fontSize: 9.5,
-                          height: 1.2,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -1091,35 +1306,38 @@ class _DashboardDetails extends StatelessWidget {
               ),
             ),
             SizedBox(width: 18),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: MaterialLocalizations.of(context).formatDecimal(
-                          (calorieGoal - _total(1)).clamp(0, calorieGoal),
+            // [보강·하우정] 섭취량이 네 자리면 문구가 넘쳤다: 남은 폭 안에서 그린다
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: MaterialLocalizations.of(context).formatDecimal(
+                            (calorieGoal - _total(1)).clamp(0, calorieGoal),
+                          ),
+                          style: const TextStyle(fontSize: 30),
                         ),
-                        style: const TextStyle(fontSize: 30),
-                      ),
-                      TextSpan(
-                        text: '  kcal',
-                        style: TextStyle(fontSize: 14, color: AppTheme.muted),
-                      ),
-                    ],
+                        TextSpan(
+                          text: '  kcal',
+                          style: TextStyle(fontSize: 14, color: AppTheme.muted),
+                        ),
+                      ],
+                    ),
+                    style: TextStyle(
+                      color: AppTheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  style: TextStyle(
-                    color: AppTheme.primary,
-                    fontWeight: FontWeight.w700,
+                  Text(
+                    // [보강·하우정] 비어 있던 섭취량 숫자를 채운다(큰 숫자는 남은 칼로리)
+                    '섭취 ${MaterialLocalizations.of(context).formatDecimal(_total(1))} · 목표 ${MaterialLocalizations.of(context).formatDecimal(calorieGoal)} kcal',
+                    style: TextStyle(color: AppTheme.muted, fontSize: 12),
                   ),
-                ),
-                Text(
-                  // [보강·하우정] 비어 있던 섭취량 숫자를 채운다(큰 숫자는 남은 칼로리)
-                  '섭취 ${MaterialLocalizations.of(context).formatDecimal(_total(1))} · 목표 ${MaterialLocalizations.of(context).formatDecimal(calorieGoal)} kcal',
-                  style: TextStyle(color: AppTheme.muted, fontSize: 12),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -1440,3 +1658,126 @@ const _sectionTitle = TextStyle(
   fontSize: 18,
   fontWeight: FontWeight.w700,
 );
+
+/// [보강·하우정] 저장 뒤 화면 아래에서 올라오는 마스코트 코치 카드. 아래로 밀거나 7초 뒤 내려간다.
+class _CoachCard extends StatelessWidget {
+  const _CoachCard({
+    required this.tip,
+    required this.mascot,
+    required this.onAsk,
+    required this.onShop,
+    required this.onClose,
+    this.onCertify,
+  });
+
+  final VoidCallback? onCertify; // 크루원이면 방금 끼니로 크루 인증
+  final AiTip tip;
+  final String mascot;
+  final VoidCallback onAsk;
+  final VoidCallback onShop;
+  final VoidCallback onClose;
+
+  static const _violet = Color(0xFF5146D9);
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    elevation: 6,
+    shadowColor: const Color(0x335146D9),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: const BorderSide(color: Color(0xFF5A4BFF), width: 1.4),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 카드가 올라올 때 마스코트가 한 번 통 튄다
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 700),
+            curve: Curves.elasticOut,
+            builder: (context, v, child) =>
+                Transform.scale(scale: .6 + .4 * v, child: child),
+            child: SvgPicture.asset(
+              mascot,
+              width: 48,
+              height: 48,
+              excludeFromSemantics: true,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '✦ AI 코치',
+                  style: TextStyle(
+                    color: _violet,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  tip.title,
+                  style: const TextStyle(
+                    color: AppTheme.primary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  tip.body,
+                  style: const TextStyle(color: AppTheme.muted, fontSize: 12),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    FilledButton(
+                      onPressed: onAsk,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _violet,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: const Text('물어보기'),
+                    ),
+                    OutlinedButton(
+                      onPressed: onShop,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _violet,
+                        side: const BorderSide(color: _violet),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: const Text('추천 보기'),
+                    ),
+                    if (onCertify != null) ...[
+                      OutlinedButton(
+                        onPressed: onCertify,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _violet,
+                          side: const BorderSide(color: _violet),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        child: const Text('크루 인증'),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: '닫기',
+            onPressed: onClose,
+            icon: const Icon(Icons.close, size: 18, color: AppTheme.muted),
+          ),
+        ],
+      ),
+    ),
+  );
+}
