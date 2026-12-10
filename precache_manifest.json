@@ -2,20 +2,26 @@
   "version": 1,
   "entries": [
     {
-      "url": "assets/AssetManifest.169bcb86.bin",
-      "hash": "169bcb86",
-      "size": 4556,
+      "url": "_redirects",
+      "hash": "49dbab67",
+      "size": 21,
+      "urlHashed": false
+    },
+    {
+      "url": "assets/AssetManifest.777eb740.bin",
+      "hash": "777eb740",
+      "size": 6700,
       "urlHashed": true
     },
     {
-      "url": "assets/AssetManifest.bin.5f6e53e1.json",
-      "hash": "5f6e53e1",
-      "size": 6078,
+      "url": "assets/AssetManifest.bin.d998359c.json",
+      "hash": "d998359c",
+      "size": 8938,
       "urlHashed": true
     },
     {
-      "url": "assets/FontManifest.a254619c.json",
-      "hash": "a254619c",
+      "url": "assets/FontManifest.b5632b31.json",
+      "hash": "b5632b31",
       "size": 311,
       "urlHashed": true
     },
@@ -35,12 +41,6 @@
       "url": "assets/assets/images/antifreeze_character.e9e2f74b.png",
       "hash": "e9e2f74b",
       "size": 1565127,
-      "urlHashed": true
-    },
-    {
-      "url": "assets/assets/images/antifreeze_logo.a560b3e8.png",
-      "hash": "a560b3e8",
-      "size": 5864,
       "urlHashed": true
     },
     {
@@ -158,6 +158,168 @@
       "urlHashed": true
     },
     {
+      "url": "assets/assets/images/products/chicken.a1994363.svg",
+      "hash": "a1994363",
+      "size": 1293,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/drink.5596639a.svg",
+      "hash": "5596639a",
+      "size": 1236,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/lunchbox.637c7a4f.svg",
+      "hash": "637c7a4f",
+      "size": 1309,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p01.249ae63b.jpg",
+      "hash": "249ae63b",
+      "size": 54046,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p02.bde502e0.jpg",
+      "hash": "bde502e0",
+      "size": 58425,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p03.ec2f4b1e.jpg",
+      "hash": "ec2f4b1e",
+      "size": 108808,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p04.87e999c7.jpg",
+      "hash": "87e999c7",
+      "size": 89610,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p05.7203725e.jpg",
+      "hash": "7203725e",
+      "size": 129375,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p06.dbd35e72.jpg",
+      "hash": "dbd35e72",
+      "size": 118751,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p07.7f0bb80e.jpg",
+      "hash": "7f0bb80e",
+      "size": 113773,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p08.7952bc53.jpg",
+      "hash": "7952bc53",
+      "size": 140987,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p09.ae281d2b.jpg",
+      "hash": "ae281d2b",
+      "size": 127261,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p10.06b28d36.jpg",
+      "hash": "06b28d36",
+      "size": 257850,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p11.9d34bf24.jpg",
+      "hash": "9d34bf24",
+      "size": 155199,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p12.14eb9fee.jpg",
+      "hash": "14eb9fee",
+      "size": 216167,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p13.8b691e01.jpg",
+      "hash": "8b691e01",
+      "size": 201757,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p14.3ccf3ebb.jpg",
+      "hash": "3ccf3ebb",
+      "size": 92822,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p15.a2dfa1b5.jpg",
+      "hash": "a2dfa1b5",
+      "size": 49856,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/photos/p16.e3bf5cf0.jpg",
+      "hash": "e3bf5cf0",
+      "size": 252310,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/salad.d6df2403.svg",
+      "hash": "d6df2403",
+      "size": 1435,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/steak.87890d11.svg",
+      "hash": "87890d11",
+      "size": 1334,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/stew.046c00c7.svg",
+      "hash": "046c00c7",
+      "size": 1396,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/stirfry.f8342207.svg",
+      "hash": "f8342207",
+      "size": 1419,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/type_ingredient.5ee52e5e.svg",
+      "hash": "5ee52e5e",
+      "size": 1415,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/type_mealkit.f981d7ff.svg",
+      "hash": "f981d7ff",
+      "size": 1190,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/type_snack.367bc1ce.svg",
+      "hash": "367bc1ce",
+      "size": 1021,
+      "urlHashed": true
+    },
+    {
+      "url": "assets/assets/images/products/yogurt.c3a879c3.svg",
+      "hash": "c3a879c3",
+      "size": 1314,
+      "urlHashed": true
+    },
+    {
       "url": "assets/assets/images/profile_chart_0.521db788.svg",
       "hash": "521db788",
       "size": 327,
@@ -173,36 +335,6 @@
       "url": "assets/assets/images/profile_chart_2.0077c3f2.svg",
       "hash": "0077c3f2",
       "size": 419,
-      "urlHashed": true
-    },
-    {
-      "url": "assets/assets/images/shop_0.6ea9ab21.svg",
-      "hash": "6ea9ab21",
-      "size": 1223,
-      "urlHashed": true
-    },
-    {
-      "url": "assets/assets/images/shop_1.dffef4f0.svg",
-      "hash": "dffef4f0",
-      "size": 794,
-      "urlHashed": true
-    },
-    {
-      "url": "assets/assets/images/shop_2.9d2a35ee.svg",
-      "hash": "9d2a35ee",
-      "size": 1014,
-      "urlHashed": true
-    },
-    {
-      "url": "assets/assets/images/shop_3.f6a623be.svg",
-      "hash": "f6a623be",
-      "size": 1219,
-      "urlHashed": true
-    },
-    {
-      "url": "assets/assets/images/shop_4.9fbb1b6a.svg",
-      "hash": "9fbb1b6a",
-      "size": 517,
       "urlHashed": true
     },
     {
@@ -344,9 +476,9 @@
       "urlHashed": true
     },
     {
-      "url": "assets/fonts/MaterialIcons-Regular.c0ac3e19.otf",
-      "hash": "c0ac3e19",
-      "size": 8976,
+      "url": "assets/fonts/MaterialIcons-Regular.e52fb376.otf",
+      "hash": "e52fb376",
+      "size": 8916,
       "urlHashed": true
     },
     {
@@ -369,8 +501,8 @@
     },
     {
       "url": "favicon.png",
-      "hash": "7ab2525f",
-      "size": 917,
+      "hash": "b3096593",
+      "size": 1705,
       "urlHashed": false
     },
     {
@@ -381,50 +513,50 @@
     },
     {
       "url": "flutter_bootstrap.js",
-      "hash": "79962788",
+      "hash": "9028b2e1",
       "size": 14582,
       "urlHashed": false
     },
     {
       "url": "icons/Icon-192.png",
-      "hash": "3dce9907",
-      "size": 5292,
+      "hash": "078a1bfb",
+      "size": 17172,
       "urlHashed": false
     },
     {
       "url": "icons/Icon-512.png",
-      "hash": "baccb205",
-      "size": 8252,
+      "hash": "ef37d148",
+      "size": 69910,
       "urlHashed": false
     },
     {
       "url": "icons/Icon-maskable-192.png",
-      "hash": "d2c842e2",
-      "size": 5594,
+      "hash": "fa2c7177",
+      "size": 8199,
       "urlHashed": false
     },
     {
       "url": "icons/Icon-maskable-512.png",
-      "hash": "6aee06cd",
-      "size": 20998,
+      "hash": "52cf5ca3",
+      "size": 33191,
       "urlHashed": false
     },
     {
       "url": "index.html",
-      "hash": "f9e0649e",
-      "size": 1504,
+      "hash": "cce8fefd",
+      "size": 1564,
       "urlHashed": false
     },
     {
-      "url": "main.dart.d09bc704.js",
-      "hash": "d09bc704",
-      "size": 4064732,
+      "url": "main.dart.8818b69d.js",
+      "hash": "8818b69d",
+      "size": 4126023,
       "urlHashed": true
     },
     {
       "url": "manifest.json",
-      "hash": "0a6c9bec",
-      "size": 912,
+      "hash": "262f1ba7",
+      "size": 962,
       "urlHashed": false
     },
     {

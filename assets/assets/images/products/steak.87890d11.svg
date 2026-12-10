@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none">
+<!-- Antifreeze 상품 일러스트 (직접 제작). 둥근 카드 + 물방울 테마 -->
+<rect width="96" height="96" rx="22" fill="#F3EDDD"/>
+<path d="M80 8C80 8 72 17 72 22.5C72 26.9 75.6 30.5 80 30.5C84.4 30.5 88 26.9 88 22.5C88 17 80 8 80 8Z" fill="#FFFFFF" opacity="0.75"/>
+<circle cx="14" cy="82" r="4.5" fill="#FFFFFF" opacity="0.65"/>
+<circle cx="23" cy="87" r="2.5" fill="#FFFFFF" opacity="0.65"/>
+<circle cx="48" cy="52" r="31" fill="#FFFFFF" stroke="#12332A" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="48" cy="52" r="24" fill="#E4F2F4"/>
+<path d="M30 47C31 37 40 35 49 36C61 36 68 42 68 51C68 62 59 67 49 67C38 67 29 59 30 47Z" fill="#A65A3A" stroke="#12332A" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M36 45C42 41 52 40 61 46" stroke="#F3D9C0" stroke-width="3" stroke-linecap="round"/>
+<path d="M40 58L46 52M48 61L56 53" stroke="#6E321D" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="69" cy="67" r="4.5" fill="#13805F" stroke="#12332A" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="63" cy="72" r="3.5" fill="#E9A23B" stroke="#12332A" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>
