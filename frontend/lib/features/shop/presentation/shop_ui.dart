@@ -5,7 +5,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/shop_api.dart';
 import '../../../core/state/shop_cart.dart';
-import '../../../core/widgets/app_overlays.dart';
 import '../../../core/theme/app_theme.dart';
 import 'checkout_screens.dart';
 import 'product_image.dart';
@@ -244,14 +243,3 @@ class CartIconButton extends StatelessWidget {
     },
   );
 }
-
-/// 담은 뒤 알림: "장바구니에 담았어요 [장바구니 보기]". [bottom]은 화면 아래에서 띄울 높이.
-void showAddedToCart(BuildContext context, {double bottom = 24}) =>
-    showAppToast(
-      context,
-      '장바구니에 담았어요',
-      bottom: bottom,
-      actionLabel: '장바구니 보기',
-      onAction: () => Navigator.of(context)
-          .push(MaterialPageRoute<bool>(builder: (_) => const CartScreen())),
-    );

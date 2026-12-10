@@ -31,8 +31,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   Future<void> _addToCart() async {
     setState(() => _adding = true);
     try {
-      await addToCart(_p.id);
-      if (mounted) showAddedToCart(context); // 아래 고정 버튼 위에 뜬다
+      await addToCart(_p.id); // [보강·하우정] 담기 알림 없이 장바구니 배지로 보여 준다
     } catch (e) {
       if (mounted) showAppToast(context, errorText(e, '장바구니에 담지 못했어요.'));
     }

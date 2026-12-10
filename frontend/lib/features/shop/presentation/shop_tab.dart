@@ -143,10 +143,8 @@ class _ShopTabState extends State<ShopTab> {
   Future<void> _addToCart(ShopProduct p) async {
     setState(() => _adding = p.id);
     try {
-      await addToCart(p.id); // shopCart(배지·하단 바)가 바뀐다
-      if (!mounted) return;
-      // 하단 장바구니 바 위에 띄운다
-      showAddedToCart(context, bottom: 24 + _cartBarHeight);
+      // [보강·하우정] 담기 알림은 띄우지 않는다. shopCart(배지·하단 바)가 바로 바뀐다
+      await addToCart(p.id);
     } catch (e) {
       if (mounted) showAppToast(context, _message(e, '장바구니에 담지 못했어요.'));
     }
@@ -487,14 +485,19 @@ class _ShopTabState extends State<ShopTab> {
         children: [
           shopTag('AI', ai: true),
           const SizedBox(width: 6),
+          // [보강·하우정] 제목이 두 줄로 깨지고 끼니 이름이 붙어 보이던 문제: 제목은 한 줄, 끼니는 '남은 끼니'로 오른쪽 끝에
           Expanded(
             child: Text(
               '${today.month}월 ${today.day}일 기준, 오늘 남은 칼로리',
               style: _caption,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (left.isNotEmpty)
-            Flexible(child: Text(left.join('·'), style: _caption)),
+          if (left.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Text('남은 끼니 ${left.join('·')}', style: _caption),
+          ],
         ],
       ),
       Row(

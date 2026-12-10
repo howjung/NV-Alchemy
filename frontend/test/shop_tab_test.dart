@@ -194,7 +194,7 @@ void main() {
     expect(find.text('${macros.carbs - 60}g 남음'), findsOneWidget);
     expect(find.text('${macros.protein - 20}g 남음'), findsOneWidget);
     expect(find.text('${macros.fat - 10}g 남음'), findsOneWidget);
-    expect(find.text('점심·저녁·간식'), findsOneWidget); // 아직 기록 안 한 끼니
+    expect(find.text('남은 끼니 점심·저녁·간식'), findsOneWidget); // 아직 기록 안 한 끼니
 
     // 서버에도 같은 목표를 보낸다
     final query = called('/shop/recommendations').single.queryParameters;
@@ -331,29 +331,12 @@ void main() {
     await tester.pump(const Duration(seconds: 5)); // 토스트가 사라지게
   });
 
-  testWidgets('담으면 "장바구니에 담았어요 [장바구니 보기]"가 하단 바 위에 뜨고, 누르면 장바구니', (
-    tester,
-  ) async {
+  testWidgets('[보강·하우정] 담아도 알림은 뜨지 않고 하단 바만 바뀐다', (tester) async {
     await pump(tester);
     await add(tester, '닭가슴살 1kg');
-    expect(find.text('장바구니에 담았어요'), findsOneWidget);
-    final snack = tester.widget<SnackBar>(find.byType(SnackBar));
-    expect((snack.margin! as EdgeInsets).bottom, greaterThanOrEqualTo(24 + 56));
-    // 알림 상자는 하단 바보다 위에 있다
-    final toast = find
-        .descendant(of: find.byType(SnackBar), matching: find.byType(Material))
-        .first;
-    expect(
-      tester.getRect(toast).bottom,
-      lessThanOrEqualTo(
-        tester.getRect(find.byKey(const ValueKey('cart-bar'))).top,
-      ),
-    );
-    await tester.tap(find.text('장바구니 보기'));
-    await tester.pumpAndSettle();
-    expect(find.text('장바구니'), findsWidgets);
-    expect(find.text('닭가슴살 1kg'), findsOneWidget);
-    expect(find.byType(ShopTab), findsNothing);
+    expect(find.text('장바구니에 담았어요'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byKey(const ValueKey('cart-bar')), findsOneWidget);
   });
 
   testWidgets('[이동하기]는 장바구니를 열고, 거기서 수량을 바꾸거나 빼면 배지·바가 바로 바뀐다', (tester) async {

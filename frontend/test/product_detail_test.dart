@@ -257,7 +257,7 @@ void main() {
     );
   });
 
-  testWidgets('[장바구니 담기]는 POST /cart로 담고 알린다', (tester) async {
+  testWidgets('[장바구니 담기]는 POST /cart로 담고 알림은 띄우지 않는다', (tester) async {
     await pump(tester, _plain);
     await tester.tap(find.text('장바구니 담기'));
     await tester.pump();
@@ -265,8 +265,7 @@ void main() {
     final post = requests.singleWhere((r) => r.method == 'POST');
     expect(post.url.path, '/cart');
     expect(jsonDecode(post.body), {'productId': 12, 'quantity': 1});
-    expect(find.text('장바구니에 담았어요'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 5)); // 토스트가 사라지게
+    expect(find.text('장바구니에 담았어요'), findsNothing); // [보강·하우정]
   });
 
   testWidgets('[장바구니 담기] 실패면 서버 메시지를 알린다', (tester) async {
@@ -354,26 +353,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ProductDetailScreen), findsNothing);
     expect(find.text('[풀무원다논] 그릭요거트 플레인 400g'), findsOneWidget);
-    expect(find.text('결제하기 · 4,780원'), findsOneWidget);
-  });
-
-  testWidgets('담은 뒤 알림의 [장바구니 보기]를 누르면 장바구니 화면', (tester) async {
-    cartResponse = () => _json([line(1)]);
-    await pump(tester, _plain);
-    await tester.tap(find.widgetWithText(OutlinedButton, '장바구니 담기'));
-    await tester.pumpAndSettle();
-    expect(find.text('장바구니에 담았어요'), findsOneWidget);
-    // 아래 고정 버튼과 겹치지 않는다
-    final toast = find
-        .descendant(of: find.byType(SnackBar), matching: find.byType(Material))
-        .first;
-    expect(
-      tester.getRect(toast).bottom,
-      lessThanOrEqualTo(tester.getRect(find.text('바로 구매')).top),
-    );
-    await tester.tap(find.text('장바구니 보기'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ProductDetailScreen), findsNothing);
     expect(find.text('결제하기 · 4,780원'), findsOneWidget);
   });
 
