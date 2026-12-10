@@ -1181,8 +1181,25 @@ void main() {
         fields(tester),
         containsAllInOrder(['김치찌개', '350', '30', '15', '18']),
       );
-      expect(find.text('AI 추정치예요. 맞는지 확인하고 고쳐 주세요.'), findsOneWidget);
+      expect(find.text('AI 분석 결과로 채웠어요. 맞는지 확인하고 고쳐 주세요.'), findsOneWidget);
     });
+
+    testWidgets(
+      '[보강·하우정] an analyzed photo shows its thumbnail and food name',
+      (tester) async {
+        photoToMealValues = (camera) async {
+          pickedMealPhoto = Uint8List.fromList([1, 2, 3]);
+          return ['김치찌개', '350', '30', '15', '18'];
+        };
+        await openPhotoChoice(tester);
+        await tester.tap(find.text('앨범에서 고르기'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('AI 분석 완료 · 김치찌개'), findsOneWidget);
+        expect(find.byType(Image), findsWidgets);
+        await tester.pump(const Duration(seconds: 1)); // 강조가 끝나게
+      },
+    );
 
     testWidgets('[보강·하우정] the analyzed photo is saved as the meal photo', (
       tester,

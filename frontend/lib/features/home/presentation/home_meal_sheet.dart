@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -60,6 +62,7 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
 
   @override
   void dispose() {
+    _flashTimer?.cancel();
     for (final field in _fields) {
       field.dispose();
     }
@@ -101,6 +104,10 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
   bool _analyzing = false;
   String? _note;
   Uint8List? _photoBytes; // 분석한 사진. 저장하면 식단 사진으로 올라간다
+  // [보강·하우정] 분석 결과가 채워진 것이 눈에 띄게: 칸 위 안내, 사진 썸네일, 칸 상자 잠깐 강조
+  String? _aiFood; // 분석으로 채운 음식명. null이면 안내를 숨긴다
+  bool _flash = false;
+  Timer? _flashTimer;
 
   /// 사진을 찍거나 골라 분석하고 다섯 칸을 채운다. 수치는 추정치라 칸은 그대로 고칠 수 있다.
   Future<void> _photo() async {
@@ -127,6 +134,7 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
     setState(() {
       _analyzing = true;
       _note = null;
+      _aiFood = null;
     });
     try {
       final values = await photoToMealValues(camera);
@@ -137,7 +145,12 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
         for (var i = 0; i < _fields.length; i++) {
           _fields[i].text = values[i];
         }
-        _note = 'AI 추정치예요. 맞는지 확인하고 고쳐 주세요.';
+        _aiFood = values.first;
+        _flash = true;
+      });
+      _flashTimer?.cancel();
+      _flashTimer = Timer(const Duration(milliseconds: 900), () {
+        if (mounted) setState(() => _flash = false);
       });
     } on ApiException catch (e) {
       if (mounted) setState(() => _note = e.message);
@@ -157,6 +170,7 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
     );
     if (picked == null || !mounted) return;
     setState(() {
+      _aiFood = null;
       for (var i = 0; i < _fields.length; i++) {
         _fields[i].text = picked[i];
       }
@@ -240,13 +254,39 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
         _MealSheetRow(
           onTap: _photo,
           icon: Icons.photo_camera_outlined,
+          image: _aiFood == null ? null : _photoBytes,
           title: '사진',
-          subtitle: _analyzing ? '분석하는 중이에요…' : '찍은 음식을 분석해 칸을 채워요',
+          subtitle: _analyzing
+              ? '분석하는 중이에요…'
+              : _aiFood != null
+              ? 'AI 분석 완료 · $_aiFood'
+              : '찍은 음식을 분석해 칸을 채워요',
         ),
         const SizedBox(height: 14),
-        DecoratedBox(
+        if (_aiFood != null)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Icon(Icons.check_circle, size: 16, color: AppTheme.accent),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'AI 분석 결과로 채웠어요. 맞는지 확인하고 고쳐 주세요.',
+                    style: TextStyle(
+                      color: AppTheme.accent,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
           decoration: BoxDecoration(
-            color: const Color(0xFFF0F5F3),
+            color: _flash ? const Color(0xFFD3ECF1) : const Color(0xFFF0F5F3),
             borderRadius: BorderRadius.circular(14),
           ),
           child: Column(
@@ -315,9 +355,11 @@ class _MealSheetRow extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.subtitle,
+    this.image,
   });
 
   final VoidCallback onTap;
+  final Uint8List? image; // 있으면 아이콘 대신 썸네일
 
   final IconData icon;
   final String title;
@@ -334,7 +376,20 @@ class _MealSheetRow extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            Icon(icon, size: 20, color: AppTheme.muted),
+            if (image case final bytes?)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.memory(
+                  bytes,
+                  width: 40,
+                  height: 40,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) =>
+                      Icon(icon, size: 20, color: AppTheme.muted),
+                ),
+              )
+            else
+              Icon(icon, size: 20, color: AppTheme.muted),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
