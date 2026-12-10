@@ -1381,11 +1381,39 @@ class _SocialComposeScreenState extends State<SocialComposeScreen> {
     super.dispose();
   }
 
-  /// 고른 끼니의 오늘 기록(없으면 null). 예: "김치찌개 · 244kcal"
+  /// 고른 끼니의 오늘 기록(없으면 null). 예: "김치찌개 · 244kcal (탄 30g · 단 12g · 지 8g)"
   String? get _todayRecord {
     final values = recordedMeals[todayKst()]?[_meal]?.values;
     if (values == null || values[0].trim().isEmpty) return null;
-    return '${values[0]} · ${values[1]}kcal';
+    return '${values[0]} · ${values[1]}kcal '
+        '(탄 ${values[2]}g · 단 ${values[3]}g · 지 ${values[4]}g)';
+  }
+
+  // [보강·하우정] 불러온 줄. 다시 누르면 이 줄을 새 내용으로 바꿔서 글이 쌓이지 않는다
+  String? _loaded;
+
+  /// 고른 끼니의 기록을 글 맨 위에 넣고, 그 식단에 사진이 있으면 사진 칸에도 넣는다.
+  Future<void> _loadRecord(String record) async {
+    var rest = _caption.trim();
+    if (_loaded case final old? when rest.startsWith(old)) {
+      rest = rest.substring(old.length).trim();
+    }
+    setState(() {
+      _loaded = record;
+      _caption = rest.isEmpty ? record : '$record\n$rest';
+      _text.text = _caption;
+    });
+    final slot = (todayKst(), _meal);
+    var photo = mealPhotoCache[slot];
+    final id = mealPhotoIds[slot];
+    if (photo == null && id != null) {
+      try {
+        photo = await getBytes('/meals/$id/photo');
+        if (photo != null) mealPhotoCache[slot] = photo;
+      } catch (_) {} // 사진을 못 받아도 글은 불러왔다
+    }
+
+    if (photo != null && mounted) setState(() => _photo = photo);
   }
 
   Future<void> _pickPhoto() async {
@@ -1543,12 +1571,7 @@ class _SocialComposeScreenState extends State<SocialComposeScreen> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              onPressed: () => setState(() {
-                _caption = _caption.trim().isEmpty
-                    ? record
-                    : '$record\n${_caption.trim()}';
-                _text.text = _caption;
-              }),
+              onPressed: () => _loadRecord(record),
               icon: const Icon(Icons.restaurant_outlined, size: 18),
               label: Text('오늘 $_meal 기록 불러오기'),
             ),

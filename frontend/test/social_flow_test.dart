@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:capstone/core/api/record_api.dart' show todayKst;
 import 'package:capstone/core/state/moderation.dart';
 import 'package:capstone/core/state/my_posts.dart';
@@ -33,8 +35,43 @@ void main() {
     await _pump(tester, const SocialComposeScreen());
     await tester.tap(find.text('오늘 점심 기록 불러오기'));
     await tester.pump();
-    expect(find.text('김치찌개 · 244kcal'), findsOneWidget);
+    const lunch = '김치찌개 · 244kcal (탄 12g · 단 15g · 지 15g)';
+    expect(find.text(lunch), findsOneWidget);
   });
+
+  testWidgets(
+    '[보강·하우정] loading again replaces the line, and brings the photo',
+    (tester) async {
+      final day = todayKst();
+      recordedMeals[day] = {
+        '점심': (type: '점심', values: ['김치찌개', '244', '12', '15', '15']),
+        '저녁': (type: '저녁', values: ['샐러드', '300', '20', '25', '10']),
+      };
+      // 1x1 PNG
+      mealPhotoCache[(day, '저녁')] = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      );
+      await _pump(tester, const SocialComposeScreen());
+      await tester.enterText(find.byType(TextField), '맛있었다');
+      await tester.tap(find.text('오늘 점심 기록 불러오기'));
+      await tester.pump();
+      await tester.tap(find.text('오늘 점심 기록 불러오기'));
+      await tester.pump();
+      String caption() =>
+          tester.widget<TextField>(find.byType(TextField)).controller!.text;
+      expect(caption(), '김치찌개 · 244kcal (탄 12g · 단 15g · 지 15g)\n맛있었다');
+      expect(find.byType(Image), findsNothing); // 점심은 사진이 없다
+
+      await tester.tap(find.text('점심'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('저녁').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('오늘 저녁 기록 불러오기'));
+      await tester.pumpAndSettle();
+      expect(caption(), '샐러드 · 300kcal (탄 20g · 단 25g · 지 10g)\n맛있었다');
+      expect(find.byType(Image), findsOneWidget);
+    },
+  );
 
   testWidgets('social shows feed and crew as visible tabs', (tester) async {
     await _pump(tester, const SocialTab(initialView: SocialView.feed));

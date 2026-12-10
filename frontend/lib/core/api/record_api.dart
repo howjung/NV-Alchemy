@@ -21,6 +21,7 @@ typedef MealSlot = (DateTime, String);
 typedef Records = ({
   Map<DateTime, Map<String, HomeMeal>> meals,
   Map<MealSlot, List<int>> mealIds,
+  Map<MealSlot, int> photoIds, // 사진이 있는 식단 번호(끼니마다 마지막 것)
   Map<DateTime, double> weights,
 });
 
@@ -50,6 +51,7 @@ Future<Records> fetchRecords() async {
   final weightRows = await send('GET', '/weights') as List;
   final meals = <DateTime, Map<String, HomeMeal>>{};
   final mealIds = <MealSlot, List<int>>{};
+  final photoIds = <MealSlot, int>{};
   // 서버는 날짜·번호 순서로 주므로 같은 끼니가 여러 개면 마지막 것을 보여 준다.
   for (final row in mealRows) {
     final date = DateTime.parse(row['recordedDate'] as String);
@@ -65,10 +67,12 @@ Future<Records> fetchRecords() async {
       ],
     );
     (mealIds[(date, type)] ??= []).add(row['id'] as int);
+    if (row['hasPhoto'] == true) photoIds[(date, type)] = row['id'] as int;
   }
   return (
     meals: meals,
     mealIds: mealIds,
+    photoIds: photoIds,
     weights: {
       for (final row in weightRows)
         DateTime.parse(row['recordedDate'] as String): (row['weight'] as num)
@@ -90,6 +94,14 @@ Future<void> updateMealRecord(int id, HomeMeal meal) async =>
     send('PATCH', '/meals/$id', _mealBody(meal));
 
 Future<void> deleteMealRecord(int id) async => send('DELETE', '/meals/$id');
+
+/// [보강·하우정] 식단 사진 올리기(5MB 넘으면 서버가 413).
+Future<void> uploadMealPhoto(int id, Uint8List bytes) async => send(
+  'PUT',
+  '/meals/$id/photo',
+  null,
+  http.MultipartFile.fromBytes('image', bytes, filename: 'photo.jpg'),
+);
 
 /// 같은 날 다시 저장하면 서버가 마지막 값으로 덮어쓴다.
 Future<void> saveWeightRecord(DateTime date, double weight) async =>

@@ -31,6 +31,13 @@ describe('식단: 남의 기록 차단', () => {
     expect(repo.delete).not.toHaveBeenCalled();
   });
 
+  it('[보강·하우정] 남의 기록에는 사진을 올릴 수 없다', async () => {
+    await expect(service.setPhoto(2, 10, Buffer.from('x'))).rejects.toThrow(NotFoundException);
+    expect(repo.update).not.toHaveBeenCalled();
+    await service.setPhoto(1, 10, Buffer.from('x'));
+    expect(repo.update).toHaveBeenCalledWith({ id: 10, userId: 1 }, { photo: Buffer.from('x'), hasPhoto: true });
+  });
+
   it('지난 날짜로는 기록을 만들 수 없다', async () => {
     await expect(service.create(1, { recordedDate: '2000-01-01' } as never)).rejects.toThrow(BadRequestException);
   });

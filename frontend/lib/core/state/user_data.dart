@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,7 +9,13 @@ import 'my_posts.dart';
 // 서버 연동 전, 프로필과 쇼핑이 함께 쓰는 사용자 데이터. 기기에 저장해 앱을 다시 켜도 유지한다.
 // 배송지는 [이름, 받는 분, 연락처, 주소, 상세 주소] 순서다. 처음에는 비어 있고 사용자가 직접 등록한다.
 // 예전 버전이 넣어 두던 예시 배송지·카드. 기기에 저장돼 있으면 불러올 때 지운다
-const _oldSeedAddress = ['집', '홍길동', '010-1234-5678', '서울특별시 강남구 테헤란로 123', '101동 1001호'];
+const _oldSeedAddress = [
+  '집',
+  '홍길동',
+  '010-1234-5678',
+  '서울특별시 강남구 테헤란로 123',
+  '101동 1001호',
+];
 const _oldSeedCard = '신한카드 ···· 1234';
 const _seedProfile = {
   'name': '홍길동',
@@ -37,9 +44,18 @@ final userAlerts = [true, true, true];
 final recordedMeals =
     <DateTime, Map<String, ({String type, List<String> values})>>{};
 
+/// [보강·하우정] 식단 사진(날짜·끼니별). 시트에서 고른 사진은 저장할 때 서버에 올리고,
+/// 크루 인증의 [불러오기]가 사진이 있는 식단 번호로 받아 온다.
+final mealPhotoDrafts = <(DateTime, String), Uint8List>{};
+final mealPhotoIds = <(DateTime, String), int>{};
+final mealPhotoCache = <(DateTime, String), Uint8List>{};
+
 /// 처음 상태로 되돌린다(테스트·로그아웃에서 쓴다).
 void resetUserData() {
   recordedMeals.clear();
+  mealPhotoDrafts.clear();
+  mealPhotoIds.clear();
+  mealPhotoCache.clear();
   userAddresses.clear();
   userCards.clear();
   userProfile

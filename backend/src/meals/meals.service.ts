@@ -66,6 +66,23 @@ export class MealsService {
     return this.findOne(userId, id);
   }
 
+  // [보강·하우정] 식단 사진: 내 기록에만 올리고 읽는다
+  async setPhoto(userId: number, id: number, photo: Buffer) {
+    await this.findOne(userId, id);
+    await this.meals.update({ id, userId }, { photo, hasPhoto: true });
+    return {};
+  }
+
+  async getPhoto(userId: number, id: number) {
+    const meal = await this.meals
+      .createQueryBuilder('meal')
+      .addSelect('meal.photo')
+      .where('meal.id = :id AND meal.userId = :userId', { id, userId })
+      .getOne();
+    if (!meal?.photo) throw new NotFoundException('사진이 없어요.');
+    return meal.photo;
+  }
+
   async remove(userId: number, id: number) {
     await this.findOne(userId, id);
     return this.meals.delete({ id, userId });

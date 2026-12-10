@@ -1184,6 +1184,32 @@ void main() {
       expect(find.text('AI 추정치예요. 맞는지 확인하고 고쳐 주세요.'), findsOneWidget);
     });
 
+    testWidgets('[보강·하우정] the analyzed photo is saved as the meal photo', (
+      tester,
+    ) async {
+      final bytes = Uint8List.fromList([1, 2, 3]);
+      photoToMealValues = (camera) async {
+        pickedMealPhoto = bytes;
+        return ['김치찌개', '350', '30', '15', '18'];
+      };
+      final server = _FakeServer();
+      await openPhotoChoice(tester);
+      server.calls.clear();
+      apiClient = server.client;
+      await tester.tap(find.text('앨범에서 고르기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('저장'));
+      await tester.pumpAndSettle();
+
+      expect(
+        server.calls,
+        containsAllInOrder(['POST /meals', 'PUT /meals/9/photo']),
+      );
+      expect(mealPhotoIds[(todayKst(), '아침')], 9);
+      expect(mealPhotoCache[(todayKst(), '아침')], bytes);
+      await tester.pump(const Duration(seconds: 12)); // 코치 카드가 내려가게
+    });
+
     testWidgets('a failed analysis keeps the fields and says why', (
       tester,
     ) async {

@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/api/auth_api.dart';
 import '../../../core/api/record_api.dart';
+import '../../../core/state/user_data.dart';
 import '../../../core/theme/app_theme.dart';
 
 const homeMealTypes = ['아침', '점심', '저녁', '간식'];
@@ -21,8 +22,15 @@ Future<List<String>?> Function(bool camera) photoToMealValues = (camera) async {
     maxWidth: 1280,
     imageQuality: 85,
   );
-  return photo == null ? null : analyzeFoodPhoto(await photo.readAsBytes());
+  if (photo == null) return null;
+  final bytes = await photo.readAsBytes();
+  pickedMealPhoto = bytes;
+  return analyzeFoodPhoto(bytes);
 };
+
+/// [보강·하우정] 방금 분석한 사진. 시트가 가져가 저장할 때 식단 사진으로 넘긴다.
+@visibleForTesting
+Uint8List? pickedMealPhoto;
 
 class HomeMealSheet extends StatefulWidget {
   const HomeMealSheet({
@@ -75,6 +83,10 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
   }
 
   void _save() {
+    if (_photoBytes case final photo?) {
+      final day = DateUtils.dateOnly(widget.date ?? todayKst());
+      mealPhotoDrafts[(day, _type)] = photo;
+    }
     Navigator.pop<HomeMeal>(context, (
       type: _type,
       values: [
@@ -88,6 +100,7 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
   // 사진 분석 상태. 시트가 토스트를 가리므로 결과 안내는 시트 안에 문구로 보여 준다.
   bool _analyzing = false;
   String? _note;
+  Uint8List? _photoBytes; // 분석한 사진. 저장하면 식단 사진으로 올라간다
 
   /// 사진을 찍거나 골라 분석하고 다섯 칸을 채운다. 수치는 추정치라 칸은 그대로 고칠 수 있다.
   Future<void> _photo() async {
@@ -118,6 +131,8 @@ class _HomeMealSheetState extends State<HomeMealSheet> {
     try {
       final values = await photoToMealValues(camera);
       if (values == null || !mounted) return; // 사진 고르기를 취소함
+      _photoBytes = pickedMealPhoto;
+      pickedMealPhoto = null;
       setState(() {
         for (var i = 0; i < _fields.length; i++) {
           _fields[i].text = values[i];

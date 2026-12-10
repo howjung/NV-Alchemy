@@ -26,6 +26,13 @@ export class Meal {
   @Column({ nullable: true })
   imageUrl: string; // 로컬 서버에 저장된 음식 사진 경로 (예: '/uploads/food1.jpg')
 
+  // [보강·하우정] 사진으로 기록한 식단의 사진(크루 인증에서 불러온다). 게시물 사진처럼 DB에 두고 목록에서는 읽지 않는다
+  @Column({ type: 'bytea', nullable: true, select: false })
+  photo: Buffer | null;
+
+  @Column({ default: false })
+  hasPhoto: boolean;
+
   @Column()
   recordedDate: string; // 식사 날짜 (예: '2026-11-16')
 

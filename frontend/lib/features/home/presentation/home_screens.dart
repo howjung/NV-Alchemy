@@ -129,6 +129,9 @@ class _MainShellState extends State<MainShell> {
           ..clear()
           ..addAll(records.meals);
         _mealIds = records.mealIds;
+        mealPhotoIds
+          ..clear()
+          ..addAll(records.photoIds);
         _weights
           ..clear()
           ..addAll(records.weights);
@@ -344,6 +347,8 @@ class _MainShellState extends State<MainShell> {
       return '새 식단은 오늘 날짜에만 기록할 수 있어요';
     }
     int? created;
+    final photo = mealPhotoDrafts.remove(slot); // [보강·하우정] 시트에서 분석한 사진
+    var photoSaved = false;
     return _write(
       () async {
         if (ids == null) {
@@ -351,10 +356,19 @@ class _MainShellState extends State<MainShell> {
         } else {
           await updateMealRecord(ids.last, meal);
         }
+        if (photo == null) return;
+        try {
+          await uploadMealPhoto(created ?? ids!.last, photo);
+          photoSaved = true;
+        } catch (_) {} // 식단은 저장됐다. 사진만 크루 인증에서 못 불러온다
       },
       () {
         (_mealsByDate[date] ??= {})[meal.type] = meal;
         if (created case final id?) _mealIds[slot] = [id];
+        if (photo != null && (photoSaved || !_online)) {
+          mealPhotoCache[slot] = photo;
+          if (_online) mealPhotoIds[slot] = created ?? ids!.last;
+        }
         shopRecs.markStale(); // 오늘 식단이 바뀌어 추천을 다음에 볼 때 다시 받는다
       },
     );
@@ -371,6 +385,8 @@ class _MainShellState extends State<MainShell> {
     },
     () {
       _mealIds.remove((date, type));
+      mealPhotoIds.remove((date, type));
+      mealPhotoCache.remove((date, type));
       final meals = _mealsByDate[date];
       meals?.remove(type);
       if (meals != null && meals.isEmpty) _mealsByDate.remove(date);
