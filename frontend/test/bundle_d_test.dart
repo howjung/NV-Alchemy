@@ -233,4 +233,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(aiOnly(), isTrue);
   });
+
+  testWidgets('[보강·하우정] 히어로를 누르면 튀며 한마디, 누를 때마다 다음 말, 잠시 뒤 사라진다', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: MainShell()));
+    await tester.pumpAndSettle();
+
+    String? said() {
+      for (final t in ['아직이에요!', '최고예요!', '함께하고 있어요!', '간지러워요']) {
+        final f = find.textContaining(t);
+        if (f.evaluate().isNotEmpty) return tester.widget<Text>(f.first).data;
+      }
+      return null;
+    }
+
+    await tester.tap(find.byKey(const ValueKey('hero-mascot')));
+    await tester.pump(const Duration(milliseconds: 300));
+    final first = said();
+    expect(first, isNotNull);
+    await tester.tap(find.byKey(const ValueKey('hero-mascot')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(said(), isNot(first));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    final label = find.ancestor(
+      of: find.text(said() ?? ''),
+      matching: find.byType(AnimatedOpacity),
+    );
+    expect(
+      label.evaluate().isEmpty ||
+          tester.widget<AnimatedOpacity>(label.first).opacity == 0,
+      isTrue,
+    );
+  });
 }

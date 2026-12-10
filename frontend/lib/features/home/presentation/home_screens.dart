@@ -786,6 +786,7 @@ class _HomeTabState extends State<_HomeTab> {
           tip: widget.tip,
           sample: !widget.online,
           onOpenShop: widget.onOpenShop,
+          meals: _meals,
         ),
       ),
       SliverToBoxAdapter(
@@ -887,8 +888,10 @@ class _HomeHero extends StatefulWidget {
     required this.tip,
     required this.sample,
     required this.onOpenShop,
+    required this.meals,
   });
   final VoidCallback onOpenShop;
+  final Map<String, HomeMeal> meals; // 오늘 식단(누르면 하는 말에 쓴다)
 
   final DateTime date;
   final HeroLook look;
@@ -916,8 +919,52 @@ class _HomeHeroState extends State<_HomeHero>
     }
   }
 
+  // [보강·하우정] 마스코트를 누르면 튀면서 오늘 상태에 맞는 한마디를 잠깐 보여 준다. 누를 때마다 다음 말
+  int _pokes = 0;
+  String? _poke;
+  Timer? _pokeTimer;
+
+  /// 누르면 하는 말. 서버를 부르지 않고 오늘 식단·연속 기록으로 만든다.
+  List<String> get _pokeLines {
+    final missing = homeMealTypes
+        .take(3)
+        .where((type) => !widget.meals.containsKey(type))
+        .toList();
+    return [
+      if (missing.isNotEmpty)
+        '오늘 ${missing.first} 아직이에요!'
+      else
+        '세 끼 다 기록했어요, 최고예요!',
+      if ((widget.days ?? 0) > 0) '${widget.days}일째 함께하고 있어요!',
+      '톡! 간지러워요',
+      if (!widget.sample) '길게 누르면 AI 코치와 이야기해요',
+    ];
+  }
+
+  void _onPoke() {
+    final lines = _pokeLines;
+    _bounce.forward(from: 0);
+    _pokeTimer?.cancel();
+    setState(() => _poke = lines[_pokes++ % lines.length]);
+    _pokeTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (mounted) setState(() => _poke = null);
+    });
+  }
+
+  void _openCoach() => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => AiChatScreen(
+        mascot: widget.look.mascot,
+        tip: widget.tip,
+        onOpenShop: widget.onOpenShop,
+      ),
+    ),
+  );
+
   @override
   void dispose() {
+    _pokeTimer?.cancel();
     _bounce.dispose();
     super.dispose();
   }
@@ -1014,11 +1061,54 @@ class _HomeHeroState extends State<_HomeHero>
           left: 18,
           right: 0,
           child: Center(
-            child: _bouncy(
-              SvgPicture.asset(
-                widget.look.mascot,
-                width: widget.look.size.width,
-                height: widget.look.size.height,
+            child: Semantics(
+              button: true,
+              label: '마스코트 누르기',
+              child: GestureDetector(
+                key: const ValueKey('hero-mascot'),
+                onTap: _onPoke,
+                onLongPress: widget.sample ? null : _openCoach,
+                child: _bouncy(
+                  SvgPicture.asset(
+                    widget.look.mascot,
+                    width: widget.look.size.width,
+                    height: widget.look.size.height,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        // 누르면 마스코트 위에 잠깐 뜨는 한마디
+        Positioned(
+          top: 226,
+          left: 40,
+          right: 40,
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              opacity: _poke == null ? 0 : 1,
+              duration: const Duration(milliseconds: 200),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    _poke ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppTheme.primary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -1037,18 +1127,7 @@ class _HomeHeroState extends State<_HomeHero>
               button: !widget.sample,
               label: widget.sample ? null : 'AI 식단 코치와 대화하기',
               child: GestureDetector(
-                onTap: widget.sample
-                    ? null
-                    : () => Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => AiChatScreen(
-                            mascot: widget.look.mascot,
-                            tip: widget.tip,
-                            onOpenShop: widget.onOpenShop,
-                          ),
-                        ),
-                      ),
+                onTap: widget.sample ? null : _openCoach,
                 child: _bouncy(
                   height: 6,
                   squash: false,
