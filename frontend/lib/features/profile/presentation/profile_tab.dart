@@ -1698,8 +1698,12 @@ class _ProfileTabState extends State<ProfileTab> {
                 deleting ? '탈퇴 처리 중…' : '탈퇴하기',
                 acknowledged && !deleting
                     ? () async {
-                        if (form.currentState!.validate() &&
-                            await showConfirmPopup(
+                        // [보강·하우정] 비밀번호 칸이 화면 아래에 가려져 있어 오류를 못 보던 문제: 안내를 띄운다
+                        if (!form.currentState!.validate()) {
+                          showAppToast(context, '맨 아래 비밀번호 확인 칸을 입력해 주세요.');
+                          return;
+                        }
+                        if (await showConfirmPopup(
                               context,
                               title: '정말 탈퇴할까요?',
                               message: '탈퇴하면 기록과 포인트가 모두 삭제되고 되돌릴 수 없어요.',
